@@ -42,6 +42,8 @@ struct SpeedPanelItem: Identifiable {
         case rate(bytesPerSecond: Double)
         /// A fraction (0…1) shown as a whole-number percentage.
         case percent(Double)
+        /// A transferred amount, e.g. "831.5 MB".
+        case bytes(Int64)
     }
 
     let id: String
@@ -127,6 +129,7 @@ struct MetricReadout: View {
     }
 
     @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let formatter = settings.rateFormatter
@@ -154,14 +157,16 @@ struct MetricReadout: View {
                 .hidden()
 
                 valueLine(
-                    Text(parts.value).contentTransition(.numericText(value: numericValue)),
+                    Text(parts.value)
+                        .contentTransition(reduceMotion ? .identity : .numericText(value: numericValue)),
                     unit: Text(parts.unit).foregroundStyle(.secondary),
                     valueFont: valueFont,
                     unitFont: unitFont
                 )
             }
             .lineLimit(1)
-            .animation(.snappy(duration: 0.25), value: parts)
+            // A brief digit roll; off with Reduce Motion, where values simply change in place.
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: parts)
 
             if let detail = item.detail {
                 detail
@@ -189,6 +194,7 @@ struct MetricReadout: View {
         switch item.value {
         case .rate(let bytesPerSecond): bytesPerSecond
         case .percent(let fraction): fraction
+        case .bytes(let bytes): Double(bytes)
         }
     }
 
@@ -196,6 +202,7 @@ struct MetricReadout: View {
         switch item.value {
         case .rate(let bytesPerSecond): formatter.parts(bytesPerSecond)
         case .percent(let fraction): PercentParts.parts(fraction)
+        case .bytes(let bytes): ByteCountParts.parts(bytes)
         }
     }
 
@@ -203,6 +210,8 @@ struct MetricReadout: View {
         switch item.value {
         case .rate: (formatter.widestValue, formatter.unitLabels)
         case .percent: (PercentParts.widestValue, [PercentParts.unit])
+        // Totals change rarely and their digit count varies by unit, so no extra width is reserved.
+        case .bytes(let bytes): ByteCountParts.reservation(bytes)
         }
     }
 
@@ -210,6 +219,7 @@ struct MetricReadout: View {
         switch item.value {
         case .rate(let bytesPerSecond): formatter.string(bytesPerSecond)
         case .percent(let fraction): fraction.formattedPercent()
+        case .bytes(let bytes): bytes.formattedBytes
         }
     }
 

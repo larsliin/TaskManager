@@ -11,6 +11,8 @@ struct ProcessorView: View {
     @SceneStorage("showsProcessInspector") private var showsInspector = true
     @State private var searchText = ""
     @State private var sortOrder = [KeyPathComparator(\ProcessEntry.cpuSortKey, order: .reverse)]
+    /// Column visibility and order, changed from the table header's context menu.
+    @SceneStorage("processTableColumns") private var columnCustomization = TableColumnCustomization<ProcessEntry>()
     @State private var selection: ProcessIdentity?
     @State private var actions = ProcessActionController()
 
@@ -65,8 +67,11 @@ struct ProcessorView: View {
 
     // MARK: - Table
 
+    /// The default columns fit a default-size window with the inspector open, so the table doesn't
+    /// scroll horizontally. Threads, User and State (also shown in the inspector) start hidden and
+    /// can be shown from the header's context menu.
     private func table(_ rows: [ProcessEntry]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+        Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columnCustomization) {
             TableColumn("Application", value: \.applicationSortKey) { entry in
                 HStack(spacing: 6) {
                     ProcessIcon(entry: entry)
@@ -74,7 +79,8 @@ struct ProcessorView: View {
                         .lineLimit(1)
                 }
             }
-            .width(min: 140, ideal: 190)
+            .width(min: 120, ideal: 160)
+            .customizationID("application")
 
             TableColumn("Process", value: \.nameSortKey) { entry in
                 let name = Text(entry.name)
@@ -86,31 +92,37 @@ struct ProcessorView: View {
                     name
                 }
             }
-            .width(min: 110, ideal: 170)
+            .width(min: 90, ideal: 130)
+            .customizationID("process")
 
             TableColumn("% CPU", value: \.cpuSortKey) { entry in
                 restricted(ProcessFormat.cpu(entry), entry)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 60, ideal: 70)
+            .width(min: 56, ideal: 64)
+            .customizationID("cpu")
 
             TableColumn("CPU Time", value: \.cpuTimeSortKey) { entry in
                 restricted(ProcessFormat.cpuTime(entry), entry)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 80, ideal: 95)
+            .width(min: 76, ideal: 88)
+            .customizationID("cpuTime")
 
             TableColumn("Threads", value: \.threadSortKey) { entry in
                 restricted(ProcessFormat.threads(entry), entry)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 50, ideal: 60)
+            .width(min: 50, ideal: 56)
+            .customizationID("threads")
+            .defaultVisibility(.hidden)
 
             TableColumn("Memory", value: \.memorySortKey) { entry in
                 restricted(ProcessFormat.memory(entry), entry)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 65, ideal: 80)
+            .width(min: 64, ideal: 74)
+            .customizationID("memory")
 
             TableColumn("PID", value: \.pidSortKey) { entry in
                 Text(String(entry.pid))
@@ -118,20 +130,25 @@ struct ProcessorView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 45, ideal: 55)
+            .width(min: 44, ideal: 52)
+            .customizationID("pid")
 
             TableColumn("User", value: \.userSortKey) { entry in
                 Text(entry.user)
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
             }
-            .width(min: 60, ideal: 85)
+            .width(min: 56, ideal: 76)
+            .customizationID("user")
+            .defaultVisibility(.hidden)
 
             TableColumn("State", value: \.stateSortKey) { entry in
                 Text(entry.state.localizedName)
                     .foregroundStyle(entry.state == .running ? .primary : .secondary)
             }
-            .width(min: 60, ideal: 75)
+            .width(min: 56, ideal: 68)
+            .customizationID("state")
+            .defaultVisibility(.hidden)
         }
         .contextMenu(forSelectionType: ProcessIdentity.self) { identities in
             if let identity = identities.first, let entry = processor.process(with: identity) {
@@ -176,10 +193,11 @@ struct ProcessorView: View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
                 .foregroundStyle(.secondary)
-            Text("% CPU is relative to one core, so busy processes can exceed 100 %. Details of other users’ processes aren’t accessible.")
+            Text("% CPU is relative to one core, so busy processes can exceed 100 %.")
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .help(Text("% CPU is relative to one core, so busy processes can exceed 100 %. Details of other users’ processes aren’t accessible."))
             Spacer()
             Text("\(rows.count) of \(processor.processes.count) processes")
                 .foregroundStyle(.secondary)

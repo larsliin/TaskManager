@@ -1,6 +1,6 @@
 # TaskManager ("Taskmanager")
 
-A macOS menu bar utility (SwiftUI) that monitors network throughput and processor usage, with a full monitoring window (overview; Network: activity, interfaces, data usage, connections; Processor: CPU activity, process table and inspector) and settings. Displayed name: **Taskmanager**.
+A macOS menu bar utility (SwiftUI) that monitors network throughput, processor usage, storage and memory, with a full monitoring window (overview; Network: activity, interfaces, data usage, connections; Processor: CPU activity, process table and inspector; Storage: overview, categories, explorer, largest files, devices & volumes, history; Memory: overview, processes) and settings. Displayed name: **Taskmanager**.
 
 ## Layout
 
@@ -8,11 +8,11 @@ A macOS menu bar utility (SwiftUI) that monitors network throughput and processo
 TaskManager.xcodeproj           Xcode project (folder-reference based: new files under Sources/ are picked up automatically)
 Sources/
   App/         @main entry point, scenes (main Window, MenuBarExtra, Settings Window — a plain `Window`, not a `Settings` scene, so the app-menu item has no gear icon), AppEnvironment + AppDelegate
-  Models/      Plain Sendable value types, preference enums, SwiftData `HourlyUsage`
+  Models/      Plain Sendable value types, preference enums, SwiftData `HourlyUsage` and `StorageSnapshotRecord`
   Services/    Data collection, persistence and @Observable models
-  Views/       SwiftUI views: Main/, MenuBar/, Settings/, Components/ (each primary view has a #Preview)
-  Utilities/   Formatting helpers (RateFormatter, byte counts)
-  Assets.xcassets  Includes `DownloadSeries` / `UploadSeries` and `CPUUserSeries` / `CPUSystemSeries` chart colors (validated for CVD + contrast, light & dark)
+  Views/       SwiftUI views: Main/, MenuBar/, Settings/, Storage/ (storage + memory pages), Components/ (each primary view has a #Preview)
+  Utilities/   Formatting helpers (RateFormatter, byte counts, StorageFormatter)
+  Assets.xcassets  Includes `DownloadSeries` / `UploadSeries` and `CPUUserSeries` / `CPUSystemSeries`, `Storage*` category and `Memory*` chart colors (validated for CVD + contrast, light & dark)
 ```
 
 ## Architecture
@@ -28,6 +28,11 @@ Sources/
 - Process sampling is demand-driven: views that show processes call `await processor.trackProcesses()` from `.task`; it stops when none are visible.
 - `ProcessActions` only signals the current user's processes, re-checks the PID's start time before signalling, and never targets Taskmanager itself.
 - Shared monitor infrastructure: `Sampling` (`SamplingSupport.swift`) provides the drift-free sleep loop, reset-safe counter deltas and sleep/wake observation; `TimeSeriesSample` (adopted by `BandwidthSample`, `CPUSample`) provides bucketed down-sampling for charts; `LiveChart` holds the chart marks/axes shared by `TrafficChart`, `CPUChart` and the per-process history. New monitors should reuse these rather than duplicating them.
+- Storage: `StorageMonitor` (`@Observable`) refreshes capacity (`URLResourceValues`) and devices (`StorageDeviceService`: `getfsstat`, `diskutil … -plist` with a timeout, `vm.swapusage`) every 60 s, and records snapshots into `StorageHistoryService` — a **separate** SwiftData store (`ModelConfiguration("StorageHistory")`) so it never collides with `HourlyUsage`.
+- The deep analysis (`StorageAnalyzer` + `StorageScanner`, `@concurrent`, `fts` with `FTS_PHYSICAL | FTS_XDEV`) measures allocated size (`st_blocks`), dedups hard links, treats packages as single items, reports APFS clone sharing (`ATTR_CMNEXT_PRIVATESIZE`) separately, and uses nested rules (own bytes) so nothing is counted twice. Unreadable folders are marked incomplete (shown as "≥"). The result is cached as JSON in Application Support. Deep scans touch TCC-protected folders, so the first one is user-initiated; scheduled scans only run after that, and app containers are skipped by default.
+- System Data / unclassified = used − everything identified (clamped ≥ 0) — it is a remainder, never a measured figure. Storage never deletes anything; it only reveals in Finder and marks items "may be removable". Never fabricate sizes (e.g. per-snapshot sizes aren't available; SMART is shown only when reported).
+- `MemoryMonitor` uses `host_statistics64(HOST_VM_INFO64)` with Activity Monitor's definitions (app = internal − purgeable; used = app + wired + compressed) and `kern.memorystatus_vm_pressure_level`. Memory always uses binary units (`settings.memoryFormatter`); storage follows the user's decimal/binary setting (`settings.storageFormatter`). Per-process memory reuses `ProcessorMonitor`'s process table.
+- `StorageWarningCenter` evaluates threshold-based storage/memory warnings and posts opt-in, rate-limited notifications. In-window navigation to a sidebar item goes through the `openSidebarItem` environment action.
 - `MenuBarLabel` renders the status item to a template `NSImage` via `ImageRenderer` (needed for the two-line layout).
 - Do not name a type `TaskManager` — it collides with the module name.
 

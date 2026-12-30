@@ -13,6 +13,10 @@ final class AppEnvironment {
     let usageStore: UsageStore
     let monitor: NetworkMonitor
     let processor: ProcessorMonitor
+    let memory: MemoryMonitor
+    let storageHistory: StorageHistoryService
+    let storage: StorageMonitor
+    let warnings: StorageWarningCenter
     let launchAtLogin: LaunchAtLogin
 
     /// True at launch when the user chose not to open the main window automatically;
@@ -30,6 +34,13 @@ final class AppEnvironment {
         self.usageStore = usageStore
         self.monitor = NetworkMonitor(settings: settings, usageStore: usageStore, log: log)
         self.processor = ProcessorMonitor(settings: settings, log: log)
+        let memory = MemoryMonitor(settings: settings, log: log)
+        let storageHistory = StorageHistoryService(log: log)
+        let storage = StorageMonitor(settings: settings, history: storageHistory, log: log)
+        self.memory = memory
+        self.storageHistory = storageHistory
+        self.storage = storage
+        self.warnings = StorageWarningCenter(settings: settings, storage: storage, memory: memory, log: log)
         self.launchAtLogin = LaunchAtLogin()
         self.suppressInitialWindow = !settings.openWindowAtLaunch
     }
@@ -39,15 +50,21 @@ final class AppEnvironment {
         applySettings()
         observeSettings()
         usageStore.applyRetention(settings.retention)
+        storageHistory.applyRetention(settings.storageHistoryRetention)
         if settings.startMonitoringAutomatically {
             monitor.start()
             processor.start()
+            memory.start()
+            storage.start()
         }
     }
 
     func applicationWillTerminate() {
         monitor.stop()
         processor.stop()
+        memory.stop()
+        storage.stop()
+        storage.cancelAnalysis()
         usageStore.flush()
     }
 
@@ -100,11 +117,13 @@ final class AppEnvironment {
             _ = settings.appearance
             _ = settings.diagnosticLogging
             _ = settings.retention
+            _ = settings.storageHistoryRetention
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.applySettings()
                 self.usageStore.applyRetention(self.settings.retention)
+                self.storageHistory.applyRetention(self.settings.storageHistoryRetention)
                 self.observeSettings()
             }
         }
@@ -135,6 +154,10 @@ extension View {
             .environment(environment.settings)
             .environment(environment.monitor)
             .environment(environment.processor)
+            .environment(environment.memory)
+            .environment(environment.storage)
+            .environment(environment.storageHistory)
+            .environment(environment.warnings)
             .environment(environment.usageStore)
             .environment(environment.launchAtLogin)
     }

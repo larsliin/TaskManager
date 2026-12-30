@@ -123,3 +123,30 @@ nonisolated enum PercentParts {
         return RateFormatter.Parts(value: value, unit: unit)
     }
 }
+
+/// Splits a byte count into number and unit for large readouts (e.g. "831.5" + "MB"), using the
+/// locale's own byte-count formatting.
+nonisolated enum ByteCountParts {
+    static func parts(_ bytes: Int64) -> RateFormatter.Parts {
+        let attributed = bytes.formatted(.byteCount(style: .decimal, spellsOutZero: false).attributed)
+        var value = ""
+        var unit = ""
+        for run in attributed.runs {
+            let text = String(attributed[run.range].characters)
+            switch run.byteCount {
+            case .value?: value += text
+            case .unit?: unit += text
+            default: break
+            }
+        }
+        // Fall back to the whole string if the formatter didn't attribute its parts.
+        guard !value.isEmpty else { return RateFormatter.Parts(value: bytes.formattedBytes, unit: "") }
+        return RateFormatter.Parts(value: value, unit: unit)
+    }
+
+    /// The current value and unit, as a width reservation for `MetricReadout`.
+    static func reservation(_ bytes: Int64) -> (value: String, units: [String]) {
+        let parts = parts(bytes)
+        return (parts.value, [parts.unit])
+    }
+}

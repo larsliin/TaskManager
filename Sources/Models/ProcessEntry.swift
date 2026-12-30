@@ -48,6 +48,10 @@ nonisolated struct ProcessRecord: Sendable {
     var cpuTimeNanoseconds: UInt64?
     /// Physical memory footprint in bytes (the figure Activity Monitor shows as "Memory").
     var memoryFootprint: UInt64?
+    /// Resident memory (pages currently in RAM, including shared pages).
+    var residentSize: UInt64?
+    /// Virtual address space reserved by the process. Not physical memory.
+    var virtualSize: UInt64?
 
     var pid: Int32 { identity.pid }
     var startDate: Date { Date(timeIntervalSince1970: Double(identity.startTime) / 1_000_000) }
@@ -77,7 +81,12 @@ nonisolated struct ProcessEntry: Sendable, Identifiable, Hashable {
     var user: String
     var state: ProcessState
     var threadCount: Int?
+    /// Physical memory footprint: memory attributable to the process (Activity Monitor's "Memory").
     var memoryFootprint: UInt64?
+    /// Resident memory, including pages shared with other processes.
+    var residentSize: UInt64?
+    /// Virtual address space size. Mostly reserved, unbacked ranges; not RAM in use.
+    var virtualSize: UInt64?
     /// Cumulative CPU time since the process started, in seconds.
     var cpuTime: TimeInterval?
     /// Current utilization as a fraction of one logical processor (1 = 100 %, can exceed 1),
@@ -98,6 +107,8 @@ nonisolated struct ProcessEntry: Sendable, Identifiable, Hashable {
     var cpuSortKey: Double { cpuUsage ?? -1 }
     var cpuTimeSortKey: Double { cpuTime ?? -1 }
     var memorySortKey: Int64 { memoryFootprint.map { Int64(clamping: $0) } ?? -1 }
+    var residentSortKey: Int64 { residentSize.map { Int64(clamping: $0) } ?? -1 }
+    var virtualSortKey: Int64 { virtualSize.map { Int64(clamping: $0) } ?? -1 }
     var threadSortKey: Int { threadCount ?? -1 }
     var pidSortKey: Int { Int(pid) }
     var nameSortKey: String { name.lowercased() }
@@ -138,6 +149,8 @@ extension Array where Element == ProcessEntry {
         case \ProcessEntry.cpuSortKey: return ordered(\.cpuSortKey)
         case \ProcessEntry.cpuTimeSortKey: return ordered(\.cpuTimeSortKey)
         case \ProcessEntry.memorySortKey: return ordered(\.memorySortKey)
+        case \ProcessEntry.residentSortKey: return ordered(\.residentSortKey)
+        case \ProcessEntry.virtualSortKey: return ordered(\.virtualSortKey)
         case \ProcessEntry.threadSortKey: return ordered(\.threadSortKey)
         case \ProcessEntry.pidSortKey: return ordered(\.pidSortKey)
         case \ProcessEntry.nameSortKey: return orderedText(\.name)

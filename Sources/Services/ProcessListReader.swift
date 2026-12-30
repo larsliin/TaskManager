@@ -96,6 +96,8 @@ nonisolated struct ProcessListReader: Sendable {
             if !longName.isEmpty { process.name = longName }
             let task = all.ptinfo
             process.threadCount = Int(task.pti_threadnum)
+            process.residentSize = task.pti_resident_size
+            process.virtualSize = task.pti_virtual_size
             process.cpuTimeNanoseconds = nanoseconds(fromMachTime: task.pti_total_user &+ task.pti_total_system)
             if process.state == .active || process.state == .sleeping {
                 process.state = task.pti_numrunning > 0 ? .running : .sleeping

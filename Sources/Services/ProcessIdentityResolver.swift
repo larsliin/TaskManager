@@ -56,6 +56,8 @@ final class ProcessIdentityResolver {
             state: record.state,
             threadCount: record.threadCount,
             memoryFootprint: record.memoryFootprint,
+            residentSize: record.residentSize,
+            virtualSize: record.virtualSize,
             cpuTime: record.cpuTimeNanoseconds.map { Double($0) / 1e9 },
             cpuUsage: cpuUsage,
             isRegularApplication: runningApp?.activationPolicy == .regular,

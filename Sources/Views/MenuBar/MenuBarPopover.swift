@@ -72,12 +72,12 @@ struct MenuBarPopover: View {
         }
     }
 
+    /// Equal-width columns aligned to the panel's leading margin, like the main window's panels.
     private var speeds: some View {
-        HStack(alignment: .top) {
-            readout(SpeedPanelItem(.download, bytesPerSecond: monitor.downloadRate))
-            Spacer()
-            readout(SpeedPanelItem(.upload, bytesPerSecond: monitor.uploadRate))
-        }
+        SpeedPanel(items: [
+            SpeedPanelItem(.download, bytesPerSecond: monitor.downloadRate),
+            SpeedPanelItem(.upload, bytesPerSecond: monitor.uploadRate),
+        ], size: .small)
     }
 
     private var sparkline: some View {
@@ -90,9 +90,9 @@ struct MenuBarPopover: View {
 
     private var details: some View {
         VStack(spacing: 0) {
-            PopoverRow(title: "Downloaded", value: monitor.sessionReceived.formattedBytes, help: "Since monitoring started")
-            PopoverRow(title: "Uploaded", value: monitor.sessionSent.formattedBytes, help: "Since monitoring started")
-            PopoverRow(title: "Today", value: String(localized: "↓ \(usageStore.today.bytesReceived.formattedBytes)  ↑ \(usageStore.today.bytesSent.formattedBytes)", comment: "Today's download and upload totals"))
+            TransferRow(title: "This Session", received: monitor.sessionReceived, sent: monitor.sessionSent)
+                .help(Text("Transferred since monitoring started"))
+            TransferRow(title: "Today", received: usageStore.today.bytesReceived, sent: usageStore.today.bytesSent)
             PopoverRow(title: "Interface", value: interfaceDescription)
         }
     }
@@ -101,13 +101,11 @@ struct MenuBarPopover: View {
         let current = processor.current
         let now = processor.samples.last?.date ?? .now
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                readout(.cpuTotal(current.total))
-                Spacer()
-                readout(SpeedPanelItem(.user, fraction: current.user))
-                Spacer()
-                readout(SpeedPanelItem(.system, fraction: current.system))
-            }
+            SpeedPanel(items: [
+                .cpuTotal(current.total),
+                SpeedPanelItem(.user, fraction: current.user),
+                SpeedPanelItem(.system, fraction: current.system),
+            ], size: .small)
             CPUChart(samples: processor.series(for: .minute, now: now, maxPoints: 60), domain: GraphTimeRange.minute.domain(endingAt: now), compact: true)
             .frame(height: 36)
             .accessibilityHidden(true)
@@ -161,11 +159,6 @@ struct MenuBarPopover: View {
         }
     }
 
-    private func readout(_ item: SpeedPanelItem) -> some View {
-        MetricReadout(item: item, size: .small, alignment: .trailing)
-            .fixedSize()
-    }
-
     private var interfaceDescription: String {
         guard monitor.status != .disconnected else {
             return String(localized: "None", comment: "No active interface")
@@ -209,6 +202,42 @@ private struct PopoverRow: View {
         .font(.callout)
         .padding(.vertical, 3)
         .help(help.map { Text($0) } ?? Text(verbatim: ""))
+    }
+}
+
+/// Download and upload totals on one row, with the series' colored arrows.
+private struct TransferRow<Value: BinaryInteger>: View {
+    let title: LocalizedStringKey
+    let received: Value
+    let sent: Value
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            amount(.download, received)
+            amount(.upload, sent)
+        }
+        .font(.callout)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text("Downloaded \(received.formattedBytes), uploaded \(sent.formattedBytes)", comment: "Transfer totals for accessibility"))
+    }
+
+    private func amount(_ direction: TrafficDirection, _ bytes: Value) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: direction.systemImage)
+                .foregroundStyle(direction.color)
+                .fontWeight(.semibold)
+                .imageScale(.small)
+            Text(bytes.formattedBytes)
+                .monospacedDigit()
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 

@@ -63,6 +63,12 @@ private struct ProcessInspectorContent: View {
                 Divider()
                 DetailRow(title: "Memory", value: ProcessFormat.memory(entry))
                     .help(Text("Physical memory footprint, as shown in Activity Monitor."))
+                Divider()
+                DetailRow(title: "Resident Memory", value: entry.residentSize?.formattedBytes ?? ProcessFormat.unavailable)
+                    .help(Text("Pages currently in RAM, including memory shared with other processes."))
+                Divider()
+                DetailRow(title: "Virtual Size", value: entry.virtualSize?.formattedBytes ?? ProcessFormat.unavailable)
+                    .help(Text("Reserved address space. Most of it isn’t backed by RAM, so it isn’t memory in use."))
             }
 
             StatGroup("Process") {

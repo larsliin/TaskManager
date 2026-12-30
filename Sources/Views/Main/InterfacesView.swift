@@ -16,8 +16,7 @@ struct InterfacesView: View {
             .frame(width: 270)
             .overlay {
                 if visibleInterfaces.isEmpty {
-                    Text("No Interfaces")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView("No Interfaces", systemImage: "network.slash")
                 }
             }
 
@@ -28,10 +27,11 @@ struct InterfacesView: View {
                     InterfaceDetailView(interface: selected, status: status(of: selected))
                         .id(selected.bsdName)
                 } else {
-                    Text("Select an Interface")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ContentUnavailableView(
+                        "No Interface Selected",
+                        systemImage: "network",
+                        description: Text("Select an interface to see its details.")
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,7 +104,8 @@ private struct InterfaceRow: View {
 
     private var subtitle: String {
         guard status != .inactive, let rate else {
-            return "\(interface.bsdName) · \(status.localizedName)"
+            // The "Active" badge already states the status.
+            return status == .active ? interface.bsdName : "\(interface.bsdName) · \(status.localizedName)"
         }
         let formatter = settings.rateFormatter
         return "\(interface.bsdName) · ↓ \(formatter.string(rate.bytesInPerSecond))  ↑ \(formatter.string(rate.bytesOutPerSecond))"
@@ -146,8 +147,6 @@ private struct InterfaceDetailView: View {
 
                 StatColumns(spacing: 32) {
                     StatGroup("Details") {
-                        DetailRow(title: "Name", value: interface.displayName)
-                        Divider()
                         DetailRow(title: "Identifier", value: interface.bsdName, monospaced: true)
                         Divider()
                         DetailRow(title: "Type", value: interface.kind.localizedName)

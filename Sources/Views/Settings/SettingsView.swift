@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, menuBar, appearance, data, advanced
+    case general, menuBar, appearance, data, storage, advanced
 
     var id: Self { self }
 
@@ -12,6 +12,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .menuBar: "Menu Bar"
         case .appearance: "Appearance"
         case .data: "Data"
+        case .storage: "Storage"
         case .advanced: "Advanced"
         }
     }
@@ -23,6 +24,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .menuBar: MenuBarSettingsPane()
         case .appearance: AppearanceSettingsPane()
         case .data: DataSettingsPane()
+        case .storage: StorageSettingsPane()
         case .advanced: AdvancedSettingsPane()
         }
     }
@@ -46,8 +48,12 @@ struct SettingsView: View {
             .padding(.top, 12)
 
             selection.content
+                // Each pane is as tall as its content, so the window fits it like a native
+                // Settings window rather than leaving empty space below short panes.
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: 560, height: 520, alignment: .top)
+        .frame(width: 560, alignment: .top)
         .onAppear {
             app.windowDidOpen()
         }

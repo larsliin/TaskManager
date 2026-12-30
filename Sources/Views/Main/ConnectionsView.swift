@@ -70,6 +70,7 @@ struct ConnectionsView: View {
                 Text(connection.pid > 0 ? String(connection.pid) : "—")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 45, ideal: 55)
 
@@ -89,8 +90,9 @@ struct ConnectionsView: View {
             TableColumn("Local Port", value: \.localPortSortKey) { connection in
                 Text(portText(connection.localPort))
                     .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 50, ideal: 60)
+            .width(min: 60, ideal: 76)
 
             TableColumn("Remote Address", value: \.remoteSortKey) { connection in
                 Text(connection.remoteAddress)
@@ -103,8 +105,9 @@ struct ConnectionsView: View {
             TableColumn("Remote Port", value: \.remotePortSortKey) { connection in
                 Text(portText(connection.remotePort))
                     .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 50, ideal: 60)
+            .width(min: 60, ideal: 90)
 
             TableColumn("State", value: \.stateName) { connection in
                 Text(connection.stateName)
@@ -131,10 +134,14 @@ struct ConnectionsView: View {
                 .foregroundStyle(.secondary)
             Text("Process names are shown for apps only. Taskmanager doesn’t measure bandwidth per app or per connection.")
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(Text("Process names are shown for apps only. Taskmanager doesn’t measure bandwidth per app or per connection."))
             Spacer()
             Text("\(filteredConnections.count) of \(model.connections.count) sockets")
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .fixedSize()
         }
         .font(.caption)
         .padding(.horizontal, 12)

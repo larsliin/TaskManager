@@ -31,19 +31,20 @@ struct DataUsageView: View {
                 if period == .custom {
                     HStack(spacing: 12) {
                         DatePicker("From", selection: $customStart, in: ...Date.now, displayedComponents: .date)
-                        DatePicker("To", selection: $customEnd, in: ...Date.now, displayedComponents: .date)
+                        // The end can't precede the start, so the range is always valid.
+                        DatePicker("To", selection: $customEnd, in: min(customStart, .now)...Date.now, displayedComponents: .date)
                         Spacer()
                     }
                     .datePickerStyle(.compact)
                     .fixedSize()
                 }
 
-                HStack(alignment: .bottom, spacing: 40) {
-                    UsageTotal(title: "Downloaded", bytes: totalIn, direction: .download)
-                    UsageTotal(title: "Uploaded", bytes: totalOut, direction: .upload)
-                    UsageTotal(title: "Combined", bytes: totalIn + totalOut, direction: nil)
-                    Spacer()
-                }
+                // Same treatment as the live readouts elsewhere, so the page's key figures read alike.
+                SpeedPanel(items: [
+                    SpeedPanelItem(id: "downloaded", title: Text("Downloaded"), systemImage: TrafficDirection.download.systemImage, tint: TrafficDirection.download.color, value: .bytes(totalIn)),
+                    SpeedPanelItem(id: "uploaded", title: Text("Uploaded"), systemImage: TrafficDirection.upload.systemImage, tint: TrafficDirection.upload.color, value: .bytes(totalOut)),
+                    SpeedPanelItem(id: "combined", title: Text("Combined"), systemImage: "arrow.up.arrow.down", value: .bytes(totalIn + totalOut)),
+                ])
 
                 DashboardSection(granularity == .hour ? "Hourly Usage" : "Daily Usage") {
                     ChartLegend<TrafficDirection>()
@@ -94,6 +95,9 @@ struct DataUsageView: View {
                 .help(Text("Choose the period to show"))
             }
         }
+        .onChange(of: customStart) {
+            if customEnd < customStart { customEnd = customStart }
+        }
         .task(id: QueryKey(period: period, start: customStart, end: customEnd, revision: usageStore.revision)) {
             reload()
         }
@@ -116,30 +120,6 @@ struct DataUsageView: View {
         let start: Date
         let end: Date
         let revision: Int
-    }
-}
-
-private struct UsageTotal: View {
-    let title: LocalizedStringKey
-    let bytes: Int64
-    let direction: TrafficDirection?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                if let direction {
-                    Image(systemName: direction.systemImage)
-                        .foregroundStyle(direction.color)
-                        .fontWeight(.semibold)
-                }
-                Text(title)
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            Text(bytes.formattedBytes)
-                .font(.system(size: 28, weight: .regular).monospacedDigit())
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
