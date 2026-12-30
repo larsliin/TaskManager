@@ -27,6 +27,7 @@ Sources/
 - The process table (`ProcessListReader`) lists every process via `sysctl(KERN_PROC_ALL)` and adds libproc details (`proc_pidpath`, `PROC_PIDTASKALLINFO`, `proc_pid_rusage` footprint). The kernel denies details for other users' processes — show "—", never estimate. `proc_taskinfo` CPU times are Mach absolute units (convert with `mach_timebase_info`). Per-process % CPU = CPU-time delta / wall-clock delta, relative to one core. Processes are keyed by `ProcessIdentity` (PID + start time) because PIDs are reused.
 - Process sampling is demand-driven: views that show processes call `await processor.trackProcesses()` from `.task`; it stops when none are visible.
 - `ProcessActions` only signals the current user's processes, re-checks the PID's start time before signalling, and never targets Taskmanager itself.
+- Shared monitor infrastructure: `Sampling` (`SamplingSupport.swift`) provides the drift-free sleep loop, reset-safe counter deltas and sleep/wake observation; `TimeSeriesSample` (adopted by `BandwidthSample`, `CPUSample`) provides bucketed down-sampling for charts; `LiveChart` holds the chart marks/axes shared by `TrafficChart`, `CPUChart` and the per-process history. New monitors should reuse these rather than duplicating them.
 - `MenuBarLabel` renders the status item to a template `NSImage` via `ImageRenderer` (needed for the two-line layout).
 - Do not name a type `TaskManager` — it collides with the module name.
 
@@ -34,6 +35,8 @@ Sources/
 
 - macOS only (`SUPPORTED_PLATFORMS = macosx`), deployment target **macOS 14.0** — gate newer APIs with `#available`. Note `SceneBuilder` doesn't support `if #available`.
 - `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` — types are MainActor by default. Mark background/value types `nonisolated` explicitly.
+- Version: `MARKETING_VERSION` in `TaskManager.xcodeproj/project.xcproj` (also drives the DMG name and installer background).
+- There is no test target yet; add one (Swift Testing) before writing tests.
 - Approachable concurrency is enabled. Hardened Runtime is on. **App Sandbox is off** (deliberately: the sandbox blocks all of libproc, which per-process CPU monitoring needs). The app is distributed as a Developer ID DMG, not via the Mac App Store.
 
 ## Conventions

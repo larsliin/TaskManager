@@ -25,7 +25,7 @@ The Xcode target/product is `TaskManager.app`; inside the DMG it is renamed to t
    scripts/installer/make-installer.sh                       # ad-hoc, output to releases/
    scripts/installer/make-installer.sh --sign "Developer ID Application: …" --notary-profile PROFILE
    ```
-   Other options: `--output DIR`, and `--skip-layout` when Finder can't be scripted. The DMG is written to `releases/` at the repo root (tracked by git, so it can be committed and pushed), named `NetworkMonitor-<MARKETING_VERSION>.dmg`, and replaces any file with the same name.
+   Other options: `--output DIR`, and `--skip-layout` when Finder can't be scripted. The DMG is written to `releases/` at the repo root (tracked by git, so it can be committed and pushed), named `Taskmanager-<MARKETING_VERSION>.dmg`, and replaces any file with the same name.
 3. **Verify.** Mount the result read-only (`hdiutil attach <dmg> -nobrowse -noverify`) and check:
    - `.DS_Store`, `.background/` and `.VolumeIcon.icns` exist;
    - `Taskmanager.app/Contents/Resources/AppIcon.icns` exists;
@@ -44,5 +44,5 @@ The Xcode target/product is `TaskManager.app`; inside the DMG it is renamed to t
 
 - Finder layout uses AppleScript. The first run may trigger a macOS Automation permission prompt. If it fails, the DMG still works but looks plain; tell the user.
 - The script stops if `/Volumes/Taskmanager` is already mounted. Ask the user to eject it; don't force-detach it yourself.
-- The app must stay sandboxed. Never strip sandbox entitlements while re-signing. The script only removes `get-task-allow`.
-- This produces a DMG for direct distribution. App Store releases go through Xcode's Archive → Distribute App instead, so no DMG is needed.
+- The app is deliberately **not** sandboxed (the sandbox blocks libproc, which per-process CPU monitoring needs). Don't add a sandbox entitlement while re-signing. The script keeps the built entitlements, removes only `get-task-allow`, and re-signs with Hardened Runtime.
+- This produces a DMG for direct distribution, which is the only channel: the Mac App Store requires the App Sandbox, which this app can't use.

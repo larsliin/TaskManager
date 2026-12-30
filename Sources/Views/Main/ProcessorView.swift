@@ -8,8 +8,7 @@ struct ProcessorView: View {
     /// Off by default: only applications are listed, which keeps the table short. Background
     /// processes (agents, daemons, helpers, system services) are opt-in.
     @SceneStorage("includesBackgroundProcesses") private var includesBackgroundProcesses = false
-    /// Closed by default; follows the table selection (opens on select, closes on deselect).
-    @State private var showsInspector = false
+    @SceneStorage("showsProcessInspector") private var showsInspector = true
     @State private var searchText = ""
     @State private var sortOrder = [KeyPathComparator(\ProcessEntry.cpuSortKey, order: .reverse)]
     @State private var selection: ProcessIdentity?
@@ -33,7 +32,7 @@ struct ProcessorView: View {
             }
             .frame(minHeight: 200, idealHeight: 320)
         }
-        .inspector(isPresented: $showsInspector) {
+        .inspector(isPresented: inspectorPresented) {
             ProcessInspectorView(entry: selectedEntry, actions: actions)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
@@ -52,15 +51,11 @@ struct ProcessorView: View {
                 .help(Text("Choose which processes to list"))
             }
             ToolbarItem {
-                Toggle(isOn: $showsInspector) {
+                Toggle(isOn: inspectorPresented) {
                     Label("Process Inspector", systemImage: "sidebar.trailing")
                 }
-                .disabled(selection == nil)
                 .help(Text("Show or hide details for the selected process"))
             }
-        }
-        .onChange(of: selection) { _, newSelection in
-            showsInspector = newSelection != nil
         }
         .processActionDialogs(actions)
         .task {
@@ -146,7 +141,7 @@ struct ProcessorView: View {
             // Double-click opens the inspector for the process.
             if let identity = identities.first {
                 selection = identity
-                showsInspector = true
+                inspectorPresented.wrappedValue = true
             }
         }
         .overlay {
@@ -197,6 +192,19 @@ struct ProcessorView: View {
     }
 
     // MARK: - Data
+
+    /// Shows and hides the inspector without animation: sliding it resizes the CPU chart and
+    /// the process table on every frame, which stutters.
+    private var inspectorPresented: Binding<Bool> {
+        Binding(
+            get: { showsInspector },
+            set: { newValue in
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { showsInspector = newValue }
+            }
+        )
+    }
 
     private var selectedEntry: ProcessEntry? {
         selection.flatMap(processor.process(with:))
