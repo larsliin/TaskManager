@@ -8,7 +8,8 @@ struct ProcessorView: View {
     /// Off by default: only applications are listed, which keeps the table short. Background
     /// processes (agents, daemons, helpers, system services) are opt-in.
     @SceneStorage("includesBackgroundProcesses") private var includesBackgroundProcesses = false
-    @SceneStorage("showsProcessInspector") private var showsInspector = true
+    /// Closed by default; follows the table selection (opens on select, closes on deselect).
+    @State private var showsInspector = false
     @State private var searchText = ""
     @State private var sortOrder = [KeyPathComparator(\ProcessEntry.cpuSortKey, order: .reverse)]
     @State private var selection: ProcessIdentity?
@@ -54,8 +55,12 @@ struct ProcessorView: View {
                 Toggle(isOn: $showsInspector) {
                     Label("Process Inspector", systemImage: "sidebar.trailing")
                 }
+                .disabled(selection == nil)
                 .help(Text("Show or hide details for the selected process"))
             }
+        }
+        .onChange(of: selection) { _, newSelection in
+            showsInspector = newSelection != nil
         }
         .processActionDialogs(actions)
         .task {
