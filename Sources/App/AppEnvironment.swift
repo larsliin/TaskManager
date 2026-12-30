@@ -12,6 +12,7 @@ final class AppEnvironment {
     let log: DiagnosticLog
     let usageStore: UsageStore
     let monitor: NetworkMonitor
+    let processor: ProcessorMonitor
     let launchAtLogin: LaunchAtLogin
 
     /// True at launch when the user chose not to open the main window automatically;
@@ -28,6 +29,7 @@ final class AppEnvironment {
         self.log = log
         self.usageStore = usageStore
         self.monitor = NetworkMonitor(settings: settings, usageStore: usageStore, log: log)
+        self.processor = ProcessorMonitor(settings: settings, log: log)
         self.launchAtLogin = LaunchAtLogin()
         self.suppressInitialWindow = !settings.openWindowAtLaunch
     }
@@ -39,29 +41,43 @@ final class AppEnvironment {
         usageStore.applyRetention(settings.retention)
         if settings.startMonitoringAutomatically {
             monitor.start()
+            processor.start()
         }
     }
 
     func applicationWillTerminate() {
         monitor.stop()
+        processor.stop()
         usageStore.flush()
     }
 
     // MARK: - Dock presence
 
-    /// The Dock icon (and app menu / Command-Tab entry) is shown only while the main
-    /// window is open; with the window closed the app lives in the menu bar alone.
+    /// Number of open regular windows (main window, Settings window).
+    private var openWindowCount = 0
+
+    /// The Dock icon (and app menu / Command-Tab entry) is shown only while a regular
+    /// window (main or Settings) is open; with them closed the app lives in the menu bar alone.
     /// Switching policy while a window is visible would deactivate the app, so the
-    /// policy only changes as the window opens or closes.
-    func mainWindowDidOpen() {
+    /// policy only changes as windows open or close. Each regular window calls
+    /// `windowDidOpen()` / `windowDidClose()` as it appears and disappears.
+    func windowDidOpen() {
+        openWindowCount += 1
+        Self.activateAsRegularApp()
+    }
+
+    /// Shows the app in the Dock and brings it to the front. A menu-bar-only (accessory) app
+    /// would otherwise open new windows behind other apps.
+    static func activateAsRegularApp() {
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }
         NSApp.activate()
     }
 
-    func mainWindowDidClose() {
-        if NSApp.activationPolicy() != .accessory {
+    func windowDidClose() {
+        openWindowCount = max(0, openWindowCount - 1)
+        if openWindowCount == 0, NSApp.activationPolicy() != .accessory {
             NSApp.setActivationPolicy(.accessory)
         }
     }
@@ -118,6 +134,7 @@ extension View {
             .environment(environment)
             .environment(environment.settings)
             .environment(environment.monitor)
+            .environment(environment.processor)
             .environment(environment.usageStore)
             .environment(environment.launchAtLogin)
     }

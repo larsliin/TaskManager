@@ -1,12 +1,12 @@
 ---
 name: make-installer
-description: Build a distributable installer (drag-to-Applications DMG) for Network Monitor (BandwidthMonitor), optionally signed with Developer ID and notarized. Use when the user asks for an installer, DMG, release build to share, or to update the installer's look or the app icon.
+description: Build a distributable installer (drag-to-Applications DMG) for Taskmanager (TaskManager), optionally signed with Developer ID and notarized. Use when the user asks for an installer, DMG, release build to share, or to update the installer's look or the app icon.
 ---
 
-# Make the Network Monitor installer
+# Make the Taskmanager installer
 
 Everything is scripted in `scripts/installer/`. Run the script; don't rebuild the steps by hand.
-The Xcode target/product is `BandwidthMonitor.app`; inside the DMG it is renamed to the user-facing `Network Monitor.app` (volume name `Network Monitor`).
+The Xcode target/product is `TaskManager.app`; inside the DMG it is renamed to the user-facing `Taskmanager.app` (volume name `Taskmanager`).
 
 | File | Purpose |
 | --- | --- |
@@ -28,7 +28,7 @@ The Xcode target/product is `BandwidthMonitor.app`; inside the DMG it is renamed
    Other options: `--output DIR`, and `--skip-layout` when Finder can't be scripted. The DMG is written to `releases/` at the repo root (tracked by git, so it can be committed and pushed), named `NetworkMonitor-<MARKETING_VERSION>.dmg`, and replaces any file with the same name.
 3. **Verify.** Mount the result read-only (`hdiutil attach <dmg> -nobrowse -noverify`) and check:
    - `.DS_Store`, `.background/` and `.VolumeIcon.icns` exist;
-   - `Network Monitor.app/Contents/Resources/AppIcon.icns` exists;
+   - `Taskmanager.app/Contents/Resources/AppIcon.icns` exists;
    - `codesign --verify --strict` passes on the app.
 
    Then detach. You can't see the Finder window yourself; Xcode is usually in front. Ask the user to open the DMG to check how it looks.
@@ -36,13 +36,13 @@ The Xcode target/product is `BandwidthMonitor.app`; inside the DMG it is renamed
 
 ## Changing the look
 
-- **Installer background or arrow:** edit `background.swift`. Preview it with `swift scripts/installer/background.swift /tmp/bg.png "Network Monitor" 1.0`, then Read the PNG to look at it. Icon slots sit at (150, 190) and (450, 190) in Finder coordinates, measured from the top-left. If you move them, update the `set position` lines in `make-installer.sh` to match. Keep strokes opaque, because translucent strokes darken where they overlap.
+- **Installer background or arrow:** edit `background.swift`. Preview it with `swift scripts/installer/background.swift /tmp/bg.png "Taskmanager" 1.0`, then Read the PNG to look at it. Icon slots sit at (150, 190) and (450, 190) in Finder coordinates, measured from the top-left. If you move them, update the `set position` lines in `make-installer.sh` to match. Keep strokes opaque, because translucent strokes darken where they overlap.
 - **App icon** (also used in the Dock while the main window is open, and as the DMG volume icon): edit `icon.swift`. Its palette matches the `DownloadSeries` / `UploadSeries` colors. Preview it with `swift scripts/installer/icon.swift /tmp/icon.png`, then run `scripts/installer/make-app-icon.sh`. Don't use SF Symbols or third-party artwork in the icon, because Apple's license forbids SF Symbols in app icons.
-- **Version:** change `MARKETING_VERSION` in `BandwidthMonitor.xcodeproj/project.xcproj`. The DMG name and background text update automatically.
+- **Version:** change `MARKETING_VERSION` in `TaskManager.xcodeproj/project.xcproj`. The DMG name and background text update automatically.
 
 ## Gotchas
 
 - Finder layout uses AppleScript. The first run may trigger a macOS Automation permission prompt. If it fails, the DMG still works but looks plain; tell the user.
-- The script stops if `/Volumes/Network Monitor` is already mounted. Ask the user to eject it; don't force-detach it yourself.
+- The script stops if `/Volumes/Taskmanager` is already mounted. Ask the user to eject it; don't force-detach it yourself.
 - The app must stay sandboxed. Never strip sandbox entitlements while re-signing. The script only removes `get-task-allow`.
 - This produces a DMG for direct distribution. App Store releases go through Xcode's Archive → Distribute App instead, so no DMG is needed.

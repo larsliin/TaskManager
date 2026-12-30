@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Network
 import Observation
@@ -83,7 +82,7 @@ final class NetworkMonitor {
     @ObservationIgnored private var pathTask: Task<Void, Never>?
     @ObservationIgnored private var infoTask: Task<Void, Never>?
     @ObservationIgnored private var lastInfoRefresh = ContinuousClock.Instant.now
-    @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var sleepWakeObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var resumeAfterWake = false
 
@@ -102,7 +101,10 @@ final class NetworkMonitor {
         self.settings = settings
         self.usageStore = usageStore
         self.log = log
-        observeWorkspace()
+        sleepWakeObservers = Sampling.observeSleepAndWake(
+            onSleep: { [weak self] in self?.handleSleep() },
+            onWake: { [weak self] in self?.handleWake() }
+        )
         observePath()
         let initial = reader.read()
         interfaceCounters = initial.interfaces
@@ -171,9 +173,8 @@ final class NetworkMonitor {
 
     /// Chart-ready samples for a time range, downsampled to at most `maxPoints`.
     func series(for range: GraphTimeRange, now: Date = .now, maxPoints: Int = 300) -> [BandwidthSample] {
-        let window = now.addingTimeInterval(-range.seconds)...now
         let source = range.seconds > Self.fineHistoryDuration ? minuteSamples + [currentMinuteSample].compactMap(\.self) : samples
-        return source.downsampled(in: window, maxPoints: maxPoints)
+        return source.downsampled(in: range.domain(endingAt: now), maxPoints: maxPoints)
     }
 
     // MARK: - Sampling
@@ -183,14 +184,9 @@ final class NetworkMonitor {
         samplingTask = Task { [weak self] in
             var deadline = ContinuousClock.now
             while !Task.isCancelled {
-                guard let interval = self?.samplingDuration else { return }
-                deadline = deadline.advanced(by: interval)
-                // If we fell behind (e.g. the process was suspended), skip ahead instead of bursting.
-                let now = ContinuousClock.now
-                if deadline < now { deadline = now.advanced(by: interval) }
-
+                guard let interval = self?.settings.samplingDuration else { return }
                 do {
-                    try await Task.sleep(until: deadline, tolerance: interval / 10, clock: .continuous)
+                    try await Sampling.sleep(untilNext: &deadline, every: interval)
                 } catch {
                     return
                 }
@@ -213,10 +209,6 @@ final class NetworkMonitor {
         usageStore.flush()
     }
 
-    private var samplingDuration: Duration {
-        .milliseconds(Int(settings.samplingInterval * 1000))
-    }
-
     private func process(_ snapshot: CountersSnapshot) {
         let interfaceNamesChanged = Set(snapshot.interfaces.keys) != Set(interfaceCounters.keys)
         interfaceCounters = snapshot.interfaces
@@ -228,13 +220,11 @@ final class NetworkMonitor {
         }
 
         guard let previous else { return }
-        let elapsed = Self.seconds(previous.timestamp.duration(to: snapshot.timestamp))
+        let elapsed = previous.timestamp.duration(to: snapshot.timestamp) / .seconds(1)
         guard elapsed > 0 else { return }
 
-        // A long gap means sleep, suspension or a stalled loop; restart the baseline rather than
-        // attributing the whole gap's traffic to one sample.
-        let maximumGap = max(settings.samplingInterval * 4, 10)
-        guard elapsed <= maximumGap else {
+        // Don't attribute a whole gap's traffic (sleep, suspension) to one sample.
+        guard elapsed <= settings.maximumSampleGap else {
             log.info("Skipping sample after \(elapsed)s gap")
             return
         }
@@ -247,8 +237,8 @@ final class NetworkMonitor {
         for (name, now) in snapshot.interfaces {
             // New interfaces have no baseline yet; they contribute from the next sample.
             guard let before = previous.interfaces[name], before.index == now.index else { continue }
-            var bytesIn = Self.delta(from: before.bytesReceived, to: now.bytesReceived)
-            var bytesOut = Self.delta(from: before.bytesSent, to: now.bytesSent)
+            var bytesIn = Sampling.delta(from: before.bytesReceived, to: now.bytesReceived)
+            var bytesOut = Sampling.delta(from: before.bytesSent, to: now.bytesSent)
             if Double(bytesIn) / elapsed > Self.implausibleRate || Double(bytesOut) / elapsed > Self.implausibleRate {
                 log.info("Discarding implausible delta on \(name)")
                 bytesIn = 0
@@ -294,12 +284,7 @@ final class NetworkMonitor {
 
     private func appendSample(_ sample: BandwidthSample) {
         samples.append(sample)
-        // Trim in batches to avoid shifting the array every tick.
-        let cutoff = sample.date.addingTimeInterval(-Self.fineHistoryDuration)
-        if let first = samples.first, first.date < cutoff.addingTimeInterval(-60),
-           let firstKept = samples.firstIndex(where: { $0.date >= cutoff }) {
-            samples.removeSubrange(..<firstKept)
-        }
+        samples.trimHistory(before: sample.date.addingTimeInterval(-Self.fineHistoryDuration))
 
         let minute = Calendar.current.dateInterval(of: .minute, for: sample.date)?.start ?? sample.date
         if currentMinute != minute {
@@ -315,11 +300,7 @@ final class NetworkMonitor {
         minuteSamples.append(sample)
         minuteAccumulator = RateAccumulator()
         currentMinute = nil
-
-        let cutoff = sample.date.addingTimeInterval(-Self.coarseHistoryDuration)
-        if let firstKept = minuteSamples.firstIndex(where: { $0.date >= cutoff }), firstKept > 0 {
-            minuteSamples.removeSubrange(..<firstKept)
-        }
+        minuteSamples.trimHistory(before: sample.date.addingTimeInterval(-Self.coarseHistoryDuration))
     }
 
     /// The in-progress minute, so the 24-hour graph reaches the present.
@@ -407,16 +388,6 @@ final class NetworkMonitor {
 
     // MARK: - Sleep and wake
 
-    private func observeWorkspace() {
-        let center = NSWorkspace.shared.notificationCenter
-        workspaceObservers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleSleep() }
-        })
-        workspaceObservers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleWake() }
-        })
-    }
-
     private func handleSleep() {
         log.info("System will sleep")
         resumeAfterWake = isRunning
@@ -432,18 +403,6 @@ final class NetworkMonitor {
         displayAccumulator = RateAccumulator()
         startSampling()
         refreshInterfaceInfo(using: reader.read().interfaces)
-    }
-
-    // MARK: - Math
-
-    /// Difference between two cumulative counters. A decrease means the counter was reset
-    /// (interface re-attached or driver reset), so no traffic is attributed to that interval.
-    nonisolated static func delta(from old: UInt64, to new: UInt64) -> UInt64 {
-        new >= old ? new - old : 0
-    }
-
-    nonisolated static func seconds(_ duration: Duration) -> Double {
-        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 }
 

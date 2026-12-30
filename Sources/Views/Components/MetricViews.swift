@@ -1,7 +1,14 @@
 import SwiftUI
 
+/// A plotted series with a consistent color, symbol and name across charts, legends and readouts.
+protocol ChartSeries: Hashable {
+    var title: String { get }
+    var systemImage: String { get }
+    var color: Color { get }
+}
+
 /// Traffic direction, used for consistent symbols, colors and labels.
-enum TrafficDirection: CaseIterable {
+enum TrafficDirection: ChartSeries, CaseIterable {
     case download
     case upload
 
@@ -27,124 +34,46 @@ enum TrafficDirection: CaseIterable {
     }
 }
 
-/// A prominent live speed value with its unit, e.g. "12.4 MB/s".
-struct SpeedReadout: View {
-    let direction: TrafficDirection
-    let bytesPerSecond: Double
-    var size: Size = .large
-
-    enum Size {
-        case large
-        case medium
-    }
-
-    @Environment(AppSettings.self) private var settings
-
-    var body: some View {
-        let formatter = settings.rateFormatter
-        // Right-aligned column: the caption sits flush with the trailing edge of the value.
-        VStack(alignment: .trailing, spacing: size == .large ? 4 : 2) {
-            Label {
-                Text(direction.title)
-            } icon: {
-                Image(systemName: direction.systemImage)
-                    .foregroundStyle(direction.color)
-                    .fontWeight(.semibold)
-            }
-            .font(size == .large ? .subheadline : .caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-
-            RateText(
-                bytesPerSecond: bytesPerSecond,
-                formatter: formatter,
-                valueFont: .system(size: size == .large ? 34 : 22, weight: .regular),
-                unitFont: size == .large ? .title3 : .callout,
-                unitStyle: .secondary
-            )
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(direction.title)
-        .accessibilityValue(formatter.string(bytesPerSecond))
-    }
-}
-
-/// A rate rendered as number + unit at a constant width.
-///
-/// A hidden placeholder as wide as the widest number and the widest unit reserves the space;
-/// the actual value is right-aligned within it, so the view never changes width as values update
-/// and its trailing edge stays flush with right-aligned captions above it.
-struct RateText: View {
-    let bytesPerSecond: Double
-    let formatter: RateFormatter
-    var valueFont: Font = .title3
-    var unitFont: Font = .title3
-    var unitStyle: HierarchicalShapeStyle = .primary
-
-    var body: some View {
-        let parts = formatter.parts(bytesPerSecond)
-        ZStack(alignment: .trailingLastTextBaseline) {
-            line(value: Text(formatter.widestValue)) {
-                ForEach(formatter.unitLabels, id: \.self) { label in
-                    Text(label)
-                }
-            }
-            .hidden()
-
-            line(value: Text(parts.value).contentTransition(.numericText(value: bytesPerSecond))) {
-                Text(parts.unit)
-                    .foregroundStyle(unitStyle)
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .animation(.snappy(duration: 0.25), value: parts)
-    }
-
-    private func line(value: some View, @ViewBuilder unit: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            value
-                .font(valueFont.monospacedDigit())
-            ZStack(alignment: .leading) {
-                unit()
-            }
-            .font(unitFont)
-        }
-    }
-}
-
-/// One column of a `SpeedPanel`: what is measured, its live rate, and an optional detail line.
+/// One live value for a `SpeedPanel` or `MetricReadout`: what is measured, its value, and an
+/// optional detail line.
 struct SpeedPanelItem: Identifiable {
+    /// What is displayed: a data rate, or a utilization percentage.
+    enum Value {
+        case rate(bytesPerSecond: Double)
+        /// A fraction (0…1) shown as a whole-number percentage.
+        case percent(Double)
+    }
+
     let id: String
     let title: Text
     let systemImage: String
     var tint: Color?
-    let bytesPerSecond: Double
+    let value: Value
     var detail: Text?
 
-    init(id: String, title: Text, systemImage: String, tint: Color? = nil, bytesPerSecond: Double, detail: Text? = nil) {
+    init(id: String, title: Text, systemImage: String, tint: Color? = nil, value: Value, detail: Text? = nil) {
         self.id = id
         self.title = title
         self.systemImage = systemImage
         self.tint = tint
-        self.bytesPerSecond = bytesPerSecond
+        self.value = value
         self.detail = detail
     }
 
     init(_ direction: TrafficDirection, bytesPerSecond: Double, detail: Text? = nil) {
-        self.init(
-            id: direction.title,
-            title: Text(direction.title),
-            systemImage: direction.systemImage,
-            tint: direction.color,
-            bytesPerSecond: bytesPerSecond,
-            detail: detail
-        )
+        self.init(series: direction, value: .rate(bytesPerSecond: bytesPerSecond), detail: detail)
+    }
+
+    init(_ series: CPUSeries, fraction: Double, detail: Text? = nil) {
+        self.init(series: series, value: .percent(fraction), detail: detail)
+    }
+
+    private init(series: some ChartSeries, value: Value, detail: Text?) {
+        self.init(id: series.title, title: Text(series.title), systemImage: series.systemImage, tint: series.color, value: value, detail: detail)
     }
 }
 
-/// Live rates as equal-width, leading-aligned columns separated by hairlines.
+/// Live values as equal-width, leading-aligned columns separated by hairlines.
 ///
 /// The panel always spans the available width, so it reads as one unit at any window size.
 /// When the columns get too narrow for the preferred type size it steps down to a smaller one
@@ -152,7 +81,7 @@ struct SpeedPanelItem: Identifiable {
 /// never switches size just because a number changed.
 struct SpeedPanel: View {
     let items: [SpeedPanelItem]
-    var size: SpeedReadout.Size = .large
+    var size: MetricReadout.Size = .large
 
     var body: some View {
         if size == .large {
@@ -165,14 +94,14 @@ struct SpeedPanel: View {
         }
     }
 
-    private func row(_ size: SpeedReadout.Size) -> some View {
+    private func row(_ size: MetricReadout.Size) -> some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {
                     Divider()
                         .padding(.horizontal, size == .large ? 24 : 18)
                 }
-                SpeedPanelColumn(item: item, size: size)
+                MetricReadout(item: item, size: size)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -180,19 +109,33 @@ struct SpeedPanel: View {
     }
 }
 
-private struct SpeedPanelColumn: View {
+/// A prominent live value with its caption, e.g. "↓ Download" above "12.4 MB/s".
+///
+/// A hidden placeholder as wide as the widest number and the widest unit reserves the space,
+/// so the view never changes width as values update.
+struct MetricReadout: View {
     let item: SpeedPanelItem
-    let size: SpeedReadout.Size
+    var size: Size = .large
+    /// Leading for panel columns; trailing for right-aligned readouts.
+    var alignment: HorizontalAlignment = .leading
+
+    enum Size {
+        case large
+        case medium
+        /// For the menu bar panel.
+        case small
+    }
 
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let formatter = settings.rateFormatter
-        let parts = formatter.parts(item.bytesPerSecond)
-        let valueFont = Font.system(size: size == .large ? 34 : 24, weight: .regular).monospacedDigit()
+        let parts = self.parts(formatter)
+        let widest = self.widest(formatter)
+        let valueFont = Font.system(size: valueSize, weight: .regular).monospacedDigit()
         let unitFont: Font = size == .large ? .title3 : .callout
 
-        VStack(alignment: .leading, spacing: size == .large ? 4 : 2) {
+        VStack(alignment: alignment, spacing: size == .large ? 4 : 2) {
             HStack(spacing: 5) {
                 Image(systemName: item.systemImage)
                     .foregroundStyle(item.tint ?? .secondary)
@@ -203,16 +146,15 @@ private struct SpeedPanelColumn: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
 
-            // The hidden widest value fixes the column's ideal width; the live value is
-            // leading-aligned on top of it.
-            ZStack(alignment: .leadingFirstTextBaseline) {
-                valueLine(Text(formatter.widestValue), unit: ZStack {
-                    ForEach(formatter.unitLabels, id: \.self) { Text($0) }
+            // The hidden widest value fixes the ideal width; the live value is aligned on top of it.
+            ZStack(alignment: Alignment(horizontal: alignment, vertical: .firstTextBaseline)) {
+                valueLine(Text(widest.value), unit: ZStack {
+                    ForEach(widest.units, id: \.self) { Text($0) }
                 }, valueFont: valueFont, unitFont: unitFont)
                 .hidden()
 
                 valueLine(
-                    Text(parts.value).contentTransition(.numericText(value: item.bytesPerSecond)),
+                    Text(parts.value).contentTransition(.numericText(value: numericValue)),
                     unit: Text(parts.unit).foregroundStyle(.secondary),
                     valueFont: valueFont,
                     unitFont: unitFont
@@ -231,8 +173,44 @@ private struct SpeedPanelColumn: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.title)
-        .accessibilityValue(formatter.string(item.bytesPerSecond))
+        .accessibilityValue(accessibilityValue(formatter))
         .accessibilityHint(item.detail ?? Text(verbatim: ""))
+    }
+
+    private var valueSize: CGFloat {
+        switch size {
+        case .large: 34
+        case .medium: 24
+        case .small: 22
+        }
+    }
+
+    private var numericValue: Double {
+        switch item.value {
+        case .rate(let bytesPerSecond): bytesPerSecond
+        case .percent(let fraction): fraction
+        }
+    }
+
+    private func parts(_ formatter: RateFormatter) -> RateFormatter.Parts {
+        switch item.value {
+        case .rate(let bytesPerSecond): formatter.parts(bytesPerSecond)
+        case .percent(let fraction): PercentParts.parts(fraction)
+        }
+    }
+
+    private func widest(_ formatter: RateFormatter) -> (value: String, units: [String]) {
+        switch item.value {
+        case .rate: (formatter.widestValue, formatter.unitLabels)
+        case .percent: (PercentParts.widestValue, [PercentParts.unit])
+        }
+    }
+
+    private func accessibilityValue(_ formatter: RateFormatter) -> String {
+        switch item.value {
+        case .rate(let bytesPerSecond): formatter.string(bytesPerSecond)
+        case .percent(let fraction): fraction.formattedPercent()
+        }
     }
 
     private func valueLine(_ value: some View, unit: some View, valueFont: Font, unitFont: Font) -> some View {
@@ -243,16 +221,24 @@ private struct SpeedPanelColumn: View {
     }
 }
 
-/// A secondary statistic: small caption above a value.
+/// A secondary statistic: small caption (with the series' symbol, if any) above a value.
 struct StatValue: View {
     let title: LocalizedStringKey
     let value: String
-    var systemImage: String?
-    var tint: Color?
+    var series: (any ChartSeries)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            StatCaption(title: title, systemImage: systemImage, tint: tint)
+            HStack(spacing: 4) {
+                if let series {
+                    Image(systemName: series.systemImage)
+                        .foregroundStyle(series.color)
+                        .imageScale(.small)
+                }
+                Text(title)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
             Text(value)
                 .font(.title3.monospacedDigit())
@@ -261,26 +247,6 @@ struct StatValue: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Small caption with an optional tinted symbol, used by `StatValue`.
-private struct StatCaption: View {
-    let title: LocalizedStringKey
-    let systemImage: String?
-    let tint: Color?
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .foregroundStyle(tint ?? .secondary)
-                    .imageScale(.small)
-            }
-            Text(title)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 }
 
@@ -322,6 +288,36 @@ struct DashboardSection<Content: View, Accessory: View>: View {
     }
 }
 
+/// A chart's legend beside its time-range picker, or below it when space is tight.
+struct ChartRangeControls<Series: ChartSeries & CaseIterable>: View {
+    @Binding var range: GraphTimeRange
+    var ranges: [GraphTimeRange] = GraphTimeRange.allCases
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 20) {
+                ChartLegend<Series>()
+                picker
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                picker
+                ChartLegend<Series>()
+            }
+        }
+    }
+
+    private var picker: some View {
+        Picker("Time Range", selection: $range) {
+            ForEach(ranges) { range in
+                Text(range.localizedName).tag(range)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+    }
+}
+
 /// Shared layout metrics for the main window's scrolling pages.
 enum PageLayout {
     /// Widest the page content grows; beyond this it is centered so lines stay readable
@@ -351,10 +347,14 @@ extension View {
 /// the rest onto further rows.
 struct StatColumns<Content: View>: View {
     var spacing: CGFloat = 36
+    /// Minimum column width that decides how many columns fit. When `nil`, the widest group's
+    /// ideal width is used; set it for groups whose content changes live, so the column count
+    /// depends only on the available width and doesn't jump as values change.
+    var columnWidth: CGFloat?
     @ViewBuilder var content: Content
 
     var body: some View {
-        AdaptiveColumnsLayout(columnSpacing: spacing, rowSpacing: 24) {
+        AdaptiveColumnsLayout(columnSpacing: spacing, rowSpacing: 24, fixedColumnWidth: columnWidth) {
             content
         }
     }
@@ -365,6 +365,8 @@ struct StatColumns<Content: View>: View {
 struct AdaptiveColumnsLayout: Layout {
     var columnSpacing: CGFloat
     var rowSpacing: CGFloat
+    /// Overrides the measured minimum column width (see `StatColumns.columnWidth`).
+    var fixedColumnWidth: CGFloat?
 
     struct Arrangement {
         var columns: Int
@@ -402,7 +404,7 @@ struct AdaptiveColumnsLayout: Layout {
 
     private func arrange(width: CGFloat?, subviews: Subviews) -> Arrangement {
         let count = subviews.count
-        let minimumColumnWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let minimumColumnWidth = fixedColumnWidth ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
 
         let columns: Int
         let columnWidth: CGFloat
@@ -434,6 +436,9 @@ struct DetailRow: View {
     let title: LocalizedStringKey
     let value: String
     var monospaced = false
+    /// Truncates a value that doesn't fit (showing the full value on hover) instead of letting
+    /// it overflow; use inside fixed-width columns for values of unbounded length.
+    var truncatesValue = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -444,8 +449,11 @@ struct DetailRow: View {
             Text(value)
                 .font(monospaced ? .body.monospaced() : .body.monospacedDigit())
                 .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: true, vertical: false)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: !truncatesValue, vertical: false)
                 .textSelection(.enabled)
+                .help(truncatesValue ? Text(verbatim: value) : Text(verbatim: ""))
                 .layoutPriority(1)
         }
         .padding(.vertical, 6)
@@ -453,15 +461,15 @@ struct DetailRow: View {
 }
 
 /// Legend entry: color swatch beside a text-colored label.
-struct LegendItem: View {
-    let direction: TrafficDirection
+private struct LegendItem: View {
+    let series: any ChartSeries
 
     var body: some View {
         HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1.5)
-                .fill(direction.color)
+                .fill(series.color)
                 .frame(width: 10, height: 3)
-            Text(direction.title)
+            Text(series.title)
                 .foregroundStyle(.secondary)
         }
         .font(.caption)
@@ -470,11 +478,13 @@ struct LegendItem: View {
     }
 }
 
-struct ChartLegend: View {
+/// A legend for every case of a series type, e.g. `ChartLegend<TrafficDirection>()`.
+struct ChartLegend<Series: ChartSeries & CaseIterable>: View {
     var body: some View {
         HStack(spacing: 14) {
-            LegendItem(direction: .download)
-            LegendItem(direction: .upload)
+            ForEach(Array(Series.allCases), id: \.self) { series in
+                LegendItem(series: series)
+            }
         }
     }
 }
@@ -486,12 +496,58 @@ struct ChartTooltip: View {
     let upload: String
 
     var body: some View {
+        SeriesTooltip(title: title, rows: [
+            .init(TrafficDirection.download, value: download),
+            .init(TrafficDirection.upload, value: upload),
+        ])
+    }
+}
+
+/// Hover callout for charts: a caption followed by one row per series.
+struct SeriesTooltip: View {
+    struct Row: Identifiable {
+        let systemImage: String
+        let color: Color
+        /// Optional series name shown before the value.
+        var label: String?
+        let value: String
+
+        var id: String { systemImage + (label ?? "") }
+
+        init(systemImage: String, color: Color, label: String? = nil, value: String) {
+            self.systemImage = systemImage
+            self.color = color
+            self.label = label
+            self.value = value
+        }
+
+        init(_ series: some ChartSeries, label: String? = nil, value: String) {
+            self.init(systemImage: series.systemImage, color: series.color, label: label, value: value)
+        }
+    }
+
+    let title: String
+    let rows: [Row]
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            row(.download, download)
-            row(.upload, upload)
+            ForEach(rows) { row in
+                HStack(spacing: 6) {
+                    Image(systemName: row.systemImage)
+                        .foregroundStyle(row.color)
+                        .fontWeight(.semibold)
+                    if let label = row.label {
+                        Text(label)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(row.value)
+                        .monospacedDigit()
+                }
+                .font(.callout)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -501,17 +557,6 @@ struct ChartTooltip: View {
                 .strokeBorder(.separator, lineWidth: 0.5)
         }
     }
-
-    private func row(_ direction: TrafficDirection, _ value: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: direction.systemImage)
-                .foregroundStyle(direction.color)
-                .fontWeight(.semibold)
-            Text(value)
-                .monospacedDigit()
-        }
-        .font(.callout)
-    }
 }
 
 #Preview("Speed Panel") {
@@ -519,13 +564,13 @@ struct ChartTooltip: View {
         SpeedPanel(items: [
             SpeedPanelItem(.download, bytesPerSecond: 12_400_000, detail: Text(verbatim: "Peak 48,2 MB/s")),
             SpeedPanelItem(.upload, bytesPerSecond: 860_000, detail: Text(verbatim: "Peak 3,1 MB/s")),
-            SpeedPanelItem(id: "total", title: Text(verbatim: "Combined"), systemImage: "arrow.up.arrow.down", bytesPerSecond: 13_260_000),
+            SpeedPanelItem(id: "total", title: Text(verbatim: "Combined"), systemImage: "arrow.up.arrow.down", value: .rate(bytesPerSecond: 13_260_000)),
         ])
         SpeedPanel(items: [
             SpeedPanelItem(.download, bytesPerSecond: 12_400_000),
             SpeedPanelItem(.upload, bytesPerSecond: 860_000),
         ], size: .medium)
-        ChartLegend()
+        ChartLegend<TrafficDirection>()
     }
     .padding(32)
     .frame(width: 720)

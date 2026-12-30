@@ -46,7 +46,7 @@ struct DataUsageView: View {
                 }
 
                 DashboardSection(granularity == .hour ? "Hourly Usage" : "Daily Usage") {
-                    ChartLegend()
+                    ChartLegend<TrafficDirection>()
                 } content: {
                     UsageBarChart(points: points, unit: granularity, domain: interval, selectedDate: $selectedDate)
                         .adaptiveChartHeight(min: 260, fraction: 0.36)
@@ -68,12 +68,12 @@ struct DataUsageView: View {
                 DashboardSection("Since Launch") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 40) {
-                            StatValue(title: "Downloaded", value: monitor.sessionReceived.formattedBytes, systemImage: "arrow.down", tint: TrafficDirection.download.color)
-                            StatValue(title: "Uploaded", value: monitor.sessionSent.formattedBytes, systemImage: "arrow.up", tint: TrafficDirection.upload.color)
+                            StatValue(title: "Downloaded", value: monitor.sessionReceived.formattedBytes, series: TrafficDirection.download)
+                            StatValue(title: "Uploaded", value: monitor.sessionSent.formattedBytes, series: TrafficDirection.upload)
                             StatValue(title: "Started", value: monitor.sessionStart.formatted(date: .abbreviated, time: .shortened))
                         }
                         .frame(maxWidth: 640)
-                        Text("Session totals reset when Network Monitor quits. Historical usage above is stored on this Mac and covers only the time Network Monitor was running.")
+                        Text("Session totals reset when Taskmanager quits. Historical usage above is stored on this Mac and covers only the time Taskmanager was running.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

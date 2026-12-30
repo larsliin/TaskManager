@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Builds a Release BandwidthMonitor.app and packages it as a drag-to-Applications DMG
-# ("Network Monitor.app" inside) with a custom background, positioned icons and a volume icon.
+# Builds a Release TaskManager.app and packages it as a drag-to-Applications DMG
+# ("Taskmanager.app" inside) with a custom background, positioned icons and a volume icon.
 #
 # Usage: scripts/installer/make-installer.sh [options]
 #   --output DIR            Where to write the DMG (default: releases/ in the repo, tracked by git)
@@ -11,10 +11,10 @@
 #   --skip-layout           Don't script Finder to lay out the window (for headless runs).
 set -euo pipefail
 
-TARGET_NAME="BandwidthMonitor"            # Xcode target/scheme and built product name
-SCHEME="BandwidthMonitor"
-APP_NAME="Network Monitor"                # user-facing name: bundle name in the DMG and volume name
-DMG_BASENAME="NetworkMonitor"
+TARGET_NAME="TaskManager"                 # Xcode target/scheme and built product name
+SCHEME="TaskManager"
+APP_NAME="Taskmanager"                # user-facing name: bundle name in the DMG and volume name
+DMG_BASENAME="Taskmanager"
 SCRIPT_DIR=${0:A:h}
 REPO_ROOT=${SCRIPT_DIR:h:h}
 

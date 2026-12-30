@@ -6,7 +6,7 @@ enum SidebarItem: String, Hashable, Identifiable {
     case interfaces
     case usage
     case connections
-    case settings
+    case processor
 
     var id: Self { self }
 
@@ -17,7 +17,7 @@ enum SidebarItem: String, Hashable, Identifiable {
         case .interfaces: "Interfaces"
         case .usage: "Data Usage"
         case .connections: "Connections"
-        case .settings: "Settings"
+        case .processor: "Processor"
         }
     }
 
@@ -28,7 +28,7 @@ enum SidebarItem: String, Hashable, Identifiable {
         case .interfaces: "network"
         case .usage: "chart.bar.xaxis"
         case .connections: "point.3.filled.connected.trianglepath.dotted"
-        case .settings: "gearshape"
+        case .processor: "cpu"
         }
     }
 }
@@ -44,14 +44,14 @@ struct MainWindowView: View {
                 Section {
                     row(.overview)
                 }
-                Section("Monitoring") {
+                Section("Network") {
                     row(.activity)
                     row(.interfaces)
                     row(.usage)
                     row(.connections)
                 }
-                Section("Configuration") {
-                    row(.settings)
+                Section("Processor") {
+                    row(.processor)
                 }
             }
             .listStyle(.sidebar)
@@ -67,11 +67,11 @@ struct MainWindowView: View {
                 app.suppressInitialWindow = false
                 dismissWindow(id: WindowID.main)
             } else {
-                app.mainWindowDidOpen()
+                app.windowDidOpen()
             }
         }
         .onDisappear {
-            app.mainWindowDidClose()
+            app.windowDidClose()
         }
     }
 
@@ -93,8 +93,8 @@ struct MainWindowView: View {
             DataUsageView()
         case .connections:
             ConnectionsView()
-        case .settings:
-            EmbeddedSettingsView()
+        case .processor:
+            ProcessorView()
         }
     }
 }

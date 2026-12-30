@@ -6,18 +6,23 @@ import SwiftUI
 /// dark and accent-colored menu bars.
 struct MenuBarLabel: View {
     @Environment(NetworkMonitor.self) private var monitor
+    @Environment(ProcessorMonitor.self) private var processor
     @Environment(AppSettings.self) private var settings
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Group {
             if settings.menuBarDisplay == .icon {
-                Image(nsImage: Self.glyphImage(scale: renderScale))
+                if settings.menuBarShowsCPU {
+                    Image(nsImage: glyphWithCPUImage)
+                } else {
+                    Image(nsImage: Self.glyphImage(scale: renderScale))
+                }
             } else {
                 Image(nsImage: numbersImage)
             }
         }
-        .accessibilityLabel(Text("Network Monitor"))
+        .accessibilityLabel(Text("Taskmanager"))
         .accessibilityValue(Text(accessibilityValue))
     }
 
@@ -33,8 +38,21 @@ struct MenuBarLabel: View {
         let content = MenuBarLabelContent(
             download: monitor.downloadRate,
             upload: monitor.uploadRate,
-            formatter: formatter
+            formatter: formatter,
+            cpu: settings.menuBarShowsCPU ? processor.current.total : nil
         )
+        return Self.templateImage(of: content, scale: renderScale)
+    }
+
+    /// The glyph followed by the CPU readout (rendered on every update, unlike the bare glyph).
+    private var glyphWithCPUImage: NSImage {
+        let content = HStack(spacing: 4) {
+            MenuBarGlyph()
+            MenuBarCPUContent(usage: processor.current.total)
+        }
+        .padding(.horizontal, 1)
+        .frame(height: 22)
+        .fixedSize()
         return Self.templateImage(of: content, scale: renderScale)
     }
 
@@ -61,7 +79,10 @@ struct MenuBarLabel: View {
     private var accessibilityValue: String {
         let down = formatter.string(monitor.downloadRate)
         let up = formatter.string(monitor.uploadRate)
-        return String(localized: "Download \(down), upload \(up)", comment: "Menu bar accessibility value")
+        let network = String(localized: "Download \(down), upload \(up)", comment: "Menu bar accessibility value")
+        guard settings.menuBarShowsCPU else { return network }
+        let cpu = processor.current.total.formattedPercent()
+        return String(localized: "\(network), CPU \(cpu)", comment: "Menu bar accessibility value with CPU usage")
     }
 }
 
@@ -71,11 +92,18 @@ struct MenuBarLabelContent: View {
     let download: Double
     let upload: Double
     let formatter: RateFormatter
+    /// Total CPU usage (0…1) to show beside the speeds, or `nil` to omit it.
+    var cpu: Double?
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: -2) {
-            line(symbol: "arrow.up", value: upload)
-            line(symbol: "arrow.down", value: download)
+        HStack(spacing: 5) {
+            VStack(alignment: .trailing, spacing: -2) {
+                line(symbol: "arrow.up", value: upload)
+                line(symbol: "arrow.down", value: download)
+            }
+            if let cpu {
+                MenuBarCPUContent(usage: cpu)
+            }
         }
         .padding(.horizontal, 1)
         .frame(height: 22)
@@ -98,6 +126,28 @@ struct MenuBarLabelContent: View {
                 .opacity(0.55)
         }
         .lineLimit(1)
+    }
+}
+
+/// Two-line CPU readout for the menu bar ("CPU" above "23%"), as compact as the speed lines.
+/// The value is right-aligned in a slot sized for "100%", so the item never changes width.
+struct MenuBarCPUContent: View {
+    let usage: Double
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: -2) {
+            Text("CPU", comment: "Menu bar label above the CPU usage value")
+                .font(.system(size: 7, weight: .medium))
+                .opacity(0.55)
+            ZStack(alignment: .trailing) {
+                Text(1.0.formattedPercent()).hidden()
+                Text(usage.formattedPercent())
+            }
+            .font(.system(size: 9, weight: .regular).monospacedDigit())
+        }
+        .lineLimit(1)
+        .frame(height: 22)
+        .fixedSize()
     }
 }
 
@@ -157,6 +207,15 @@ struct MenuBarGlyph: View {
         MenuBarLabelContent(download: 12_345_678, upload: 456_789, formatter: RateFormatter())
             .padding(.horizontal, 8)
             .background(.quaternary)
+        MenuBarLabelContent(download: 12_345_678, upload: 456_789, formatter: RateFormatter(), cpu: 0.23)
+            .padding(.horizontal, 8)
+            .background(.quaternary)
+        HStack(spacing: 4) {
+            MenuBarGlyph()
+            MenuBarCPUContent(usage: 0.07)
+        }
+        .padding(.horizontal, 8)
+        .background(.quaternary)
         MenuBarGlyph()
             .scaleEffect(6)
             .frame(width: 120, height: 120)

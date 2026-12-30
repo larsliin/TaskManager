@@ -1,18 +1,18 @@
-# BandwidthMonitor ("Network Monitor")
+# TaskManager ("Taskmanager")
 
-A macOS menu bar utility (SwiftUI) that shows live network upload/download throughput, with a full monitoring window (overview, activity, interfaces, data usage, connections) and settings. Displayed name: **Network Monitor**.
+A macOS menu bar utility (SwiftUI) that monitors network throughput and processor usage, with a full monitoring window (overview; Network: activity, interfaces, data usage, connections; Processor: CPU activity, process table and inspector) and settings. Displayed name: **Taskmanager**.
 
 ## Layout
 
 ```
-BandwidthMonitor.xcodeproj      Xcode project (folder-reference based: new files under Sources/ are picked up automatically)
+TaskManager.xcodeproj           Xcode project (folder-reference based: new files under Sources/ are picked up automatically)
 Sources/
-  App/         @main entry point, scenes (Window, MenuBarExtra, Settings), AppEnvironment + AppDelegate
+  App/         @main entry point, scenes (main Window, MenuBarExtra, Settings Window — a plain `Window`, not a `Settings` scene, so the app-menu item has no gear icon), AppEnvironment + AppDelegate
   Models/      Plain Sendable value types, preference enums, SwiftData `HourlyUsage`
   Services/    Data collection, persistence and @Observable models
   Views/       SwiftUI views: Main/, MenuBar/, Settings/, Components/ (each primary view has a #Preview)
   Utilities/   Formatting helpers (RateFormatter, byte counts)
-  Assets.xcassets  Includes `DownloadSeries` / `UploadSeries` chart colors (validated for CVD + contrast, light & dark)
+  Assets.xcassets  Includes `DownloadSeries` / `UploadSeries` and `CPUUserSeries` / `CPUSystemSeries` chart colors (validated for CVD + contrast, light & dark)
 ```
 
 ## Architecture
@@ -22,15 +22,19 @@ Sources/
 - `NetworkMonitor` (`@Observable`, MainActor) samples on a `Task` loop (reads happen off-main via `@concurrent`), computes rates from counter deltas over measured elapsed time, treats counter decreases as resets (delta 0), skips gaps (sleep/suspension), handles sleep/wake via `NSWorkspace`, tracks reachability with `NWPathMonitor`, keeps 1 h of fine samples + 24 h of minute averages, and forwards bytes to `UsageStore`.
 - Aggregate totals sum physical interfaces only (`InterfaceCountersReader.countsTowardTotals`) to avoid double counting VPN/bridge/AWDL traffic, unless the user picks a preferred interface.
 - `UsageStore` persists hourly totals with SwiftData, batching writes (≈ every 60 s, on sleep and quit).
-- `ConnectionsReader` parses `net.inet.{tcp,udp}.pcblist_n`. Those record layouts are not in the public SDK; offsets were verified empirically and every read is bounds-checked. The App Sandbox blocks `proc_name`/`proc_pidinfo` for other processes, so process names come only from `NSRunningApplication` — never fabricate names or per-app bandwidth.
+- `ConnectionsReader` parses `net.inet.{tcp,udp}.pcblist_n`. Those record layouts are not in the public SDK; offsets were verified empirically and every read is bounds-checked. Process names for sockets come from `NSRunningApplication` — never fabricate names or per-app bandwidth.
+- `ProcessorMonitor` (`@Observable`, MainActor) is independent of `NetworkMonitor`; both are owned by `AppEnvironment`, which is where future monitors (memory, disk, …) belong. System CPU comes from `host_statistics(HOST_CPU_LOAD_INFO)` tick deltas (`CPUStatsReader`), process/thread totals from `processor_set_statistics`; 1 h of history.
+- The process table (`ProcessListReader`) lists every process via `sysctl(KERN_PROC_ALL)` and adds libproc details (`proc_pidpath`, `PROC_PIDTASKALLINFO`, `proc_pid_rusage` footprint). The kernel denies details for other users' processes — show "—", never estimate. `proc_taskinfo` CPU times are Mach absolute units (convert with `mach_timebase_info`). Per-process % CPU = CPU-time delta / wall-clock delta, relative to one core. Processes are keyed by `ProcessIdentity` (PID + start time) because PIDs are reused.
+- Process sampling is demand-driven: views that show processes call `await processor.trackProcesses()` from `.task`; it stops when none are visible.
+- `ProcessActions` only signals the current user's processes, re-checks the PID's start time before signalling, and never targets Taskmanager itself.
 - `MenuBarLabel` renders the status item to a template `NSImage` via `ImageRenderer` (needed for the two-line layout).
-- Do not name a type `BandwidthMonitor` — it collides with the module name.
+- Do not name a type `TaskManager` — it collides with the module name.
 
 ## Build settings to be aware of
 
 - macOS only (`SUPPORTED_PLATFORMS = macosx`), deployment target **macOS 14.0** — gate newer APIs with `#available`. Note `SceneBuilder` doesn't support `if #available`.
 - `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` — types are MainActor by default. Mark background/value types `nonisolated` explicitly.
-- Approachable concurrency is enabled. App Sandbox and Hardened Runtime are on; user-selected files are read/write (CSV export).
+- Approachable concurrency is enabled. Hardened Runtime is on. **App Sandbox is off** (deliberately: the sandbox blocks all of libproc, which per-process CPU monitoring needs). The app is distributed as a Developer ID DMG, not via the Mac App Store.
 
 ## Conventions
 
@@ -47,6 +51,6 @@ Sources/
 - Installer (DMG) and app icon: use the `make-installer` skill (`.claude/skills/make-installer/SKILL.md`), which drives `scripts/installer/make-installer.sh`. DMGs go to `releases/`. The app icon is generated from `scripts/installer/icon.swift` via `make-app-icon.sh` — don't hand-edit the PNGs.
 
 - Prefer the `xcode-tools` MCP server: `BuildProject` to build, `XcodeRefreshCodeIssuesInFile` for quick diagnostics, `RenderPreview` for UI checks, `RunAllTests` / `RunSomeTests` for tests.
-- `RunCodeSnippet` runs inside the sandboxed app context — useful for probing which system interfaces the sandbox permits.
+- `RunCodeSnippet` runs inside the app context — useful for probing system interfaces.
 - Use `DocumentationSearch` for Apple APIs rather than relying on memory.
 - The `xcode` agent (`.claude/agents/xcode.md`) handles build/fix/test loops.

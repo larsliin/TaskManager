@@ -94,6 +94,11 @@ nonisolated enum GraphTimeRange: Int, CaseIterable, Identifiable, Sendable {
     var id: Self { self }
     var seconds: TimeInterval { TimeInterval(rawValue) }
 
+    /// The visible window of a graph whose right edge is `now`.
+    func domain(endingAt now: Date) -> ClosedRange<Date> {
+        now.addingTimeInterval(-seconds)...now
+    }
+
     var localizedName: String {
         switch self {
         case .minute: String(localized: "1 Min", comment: "Graph time range")

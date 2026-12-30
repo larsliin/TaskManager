@@ -63,7 +63,6 @@ struct ConnectionsView: View {
                 Text(connection.processName ?? "—")
                     .foregroundStyle(connection.processName == nil ? .secondary : .primary)
                     .lineLimit(1)
-                    .help(connection.processName == nil ? Text("The App Sandbox prevents resolving names of background processes.") : Text(verbatim: ""))
             }
             .width(min: 110, ideal: 140)
 
@@ -130,7 +129,7 @@ struct ConnectionsView: View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
                 .foregroundStyle(.secondary)
-            Text("Process names are shown for apps only. Network Monitor doesn’t measure bandwidth per app or per connection.")
+            Text("Process names are shown for apps only. Taskmanager doesn’t measure bandwidth per app or per connection.")
                 .foregroundStyle(.secondary)
             Spacer()
             Text("\(filteredConnections.count) of \(model.connections.count) sockets")

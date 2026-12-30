@@ -9,6 +9,7 @@ final class AppSettings {
         static let openWindowAtLaunch = "openWindowAtLaunch"
         static let menuBarDisplay = "menuBarDisplay"
         static let menuBarPrecision = "menuBarPrecision"
+        static let menuBarShowsCPU = "menuBarShowsCPU"
         static let speedUnit = "speedUnit"
         static let updateInterval = "updateInterval"
         static let samplingInterval = "samplingInterval"
@@ -33,6 +34,8 @@ final class AppSettings {
     var menuBarDisplay: MenuBarDisplayMode { didSet { defaults.set(menuBarDisplay.rawValue, forKey: Key.menuBarDisplay) } }
     /// Fraction digits for menu bar values (0–2).
     var menuBarPrecision: Int { didSet { defaults.set(menuBarPrecision, forKey: Key.menuBarPrecision) } }
+    /// Whether the menu bar item also shows total CPU usage.
+    var menuBarShowsCPU: Bool { didSet { defaults.set(menuBarShowsCPU, forKey: Key.menuBarShowsCPU) } }
     var speedUnit: SpeedUnit { didSet { defaults.set(speedUnit.rawValue, forKey: Key.speedUnit) } }
     /// How often displayed speeds refresh, in seconds.
     var updateInterval: Double { didSet { defaults.set(updateInterval, forKey: Key.updateInterval) } }
@@ -50,6 +53,12 @@ final class AppSettings {
     /// The interval at which displayed values refresh; never faster than sampling.
     var effectiveUpdateInterval: Double { max(updateInterval, samplingInterval) }
 
+    var samplingDuration: Duration { .seconds(samplingInterval) }
+
+    /// Longest plausible gap between two samples. A longer one means sleep, suspension or a
+    /// stalled loop; monitors then restart their baseline rather than averaging over the gap.
+    var maximumSampleGap: TimeInterval { max(samplingInterval * 4, 10) }
+
     /// Formatter for speeds shown in the app, in the user's chosen unit.
     var rateFormatter: RateFormatter { RateFormatter(unit: speedUnit) }
 
@@ -60,6 +69,7 @@ final class AppSettings {
             Key.openWindowAtLaunch: true,
             Key.menuBarDisplay: MenuBarDisplayMode.icon.rawValue,
             Key.menuBarPrecision: 1,
+            Key.menuBarShowsCPU: false,
             Key.speedUnit: SpeedUnit.bytes.rawValue,
             Key.updateInterval: 1.0,
             Key.samplingInterval: 1.0,
@@ -75,6 +85,7 @@ final class AppSettings {
         openWindowAtLaunch = defaults.bool(forKey: Key.openWindowAtLaunch)
         menuBarDisplay = MenuBarDisplayMode(rawValue: defaults.string(forKey: Key.menuBarDisplay) ?? "") ?? .icon
         menuBarPrecision = min(max(defaults.integer(forKey: Key.menuBarPrecision), 0), 2)
+        menuBarShowsCPU = defaults.bool(forKey: Key.menuBarShowsCPU)
         speedUnit = SpeedUnit(rawValue: defaults.string(forKey: Key.speedUnit) ?? "") ?? .bytes
         updateInterval = Self.validated(defaults.double(forKey: Key.updateInterval), in: Self.updateIntervalOptions)
         samplingInterval = Self.validated(defaults.double(forKey: Key.samplingInterval), in: Self.samplingIntervalOptions)

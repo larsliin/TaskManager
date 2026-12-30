@@ -28,8 +28,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings shown inside the main window's detail area.
-struct EmbeddedSettingsView: View {
+/// The app's Settings window (Taskmanager ▸ Settings…, ⌘,), with a pane switcher at the top.
+struct SettingsView: View {
+    @Environment(AppEnvironment.self) private var app
     @AppStorage("selectedSettingsPane") private var selection: SettingsPane = .general
 
     var body: some View {
@@ -42,12 +43,17 @@ struct EmbeddedSettingsView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .padding(.top, 20)
+            .padding(.top, 12)
 
             selection.content
-                .frame(maxWidth: 640)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(width: 560, height: 520, alignment: .top)
+        .onAppear {
+            app.windowDidOpen()
+        }
+        .onDisappear {
+            app.windowDidClose()
+        }
     }
 }
 
@@ -81,7 +87,7 @@ struct GeneralSettingsPane: View {
                 Toggle("Start monitoring automatically", isOn: $settings.startMonitoringAutomatically)
                 Toggle("Open main window at launch", isOn: $settings.openWindowAtLaunch)
             } footer: {
-                Text("Network Monitor keeps running in the menu bar when its window is closed, and appears in the Dock only while its window is open.")
+                Text("Taskmanager keeps running in the menu bar when its window is closed, and appears in the Dock only while its window is open.")
                     .foregroundStyle(.secondary)
             }
 
@@ -116,6 +122,12 @@ struct MenuBarSettingsPane: View {
                         Text("Two decimals (12.34 MB/s)").tag(2)
                     }
                 }
+            }
+            Section {
+                Toggle("Show CPU usage", isOn: $settings.menuBarShowsCPU)
+            } footer: {
+                Text("Adds total processor usage next to the network information in the menu bar.")
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -265,7 +277,7 @@ struct AdvancedSettingsPane: View {
             Section {
                 Toggle("Enable diagnostic logging", isOn: $settings.diagnosticLogging)
             } footer: {
-                Text("Writes detailed monitoring events to the system log. View them in Console by filtering for Network Monitor.")
+                Text("Writes detailed monitoring events to the system log. View them in Console by filtering for Taskmanager.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -292,7 +304,6 @@ struct CSVDocument: FileDocument {
 }
 
 #Preview {
-    EmbeddedSettingsView()
+    SettingsView()
         .appEnvironment(AppEnvironment.shared)
-        .frame(width: 700, height: 600)
 }

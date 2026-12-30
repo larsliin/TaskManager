@@ -4,6 +4,7 @@ import SwiftUI
 struct MenuBarPopover: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(NetworkMonitor.self) private var monitor
+    @Environment(ProcessorMonitor.self) private var processor
     @Environment(UsageStore.self) private var usageStore
     @Environment(\.openWindow) private var openWindow
     /// The panel hosting this view, used to dismiss it like a system menu does.
@@ -33,19 +34,31 @@ struct MenuBarPopover: View {
             Divider()
                 .padding(.horizontal, 10)
 
+            processorSection
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+
+            Divider()
+                .padding(.horizontal, 10)
+
             footer
                 .padding(.horizontal, 5)
                 .padding(.vertical, 5)
         }
         .frame(width: 300)
         .background(HostingWindowReader(window: $hostWindow))
+        .task {
+            // The top process needs the process table; sampled only while the panel is open.
+            await processor.trackProcesses()
+        }
     }
 
     // MARK: - Sections
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text("Network Monitor")
+            Text("Taskmanager")
                 .font(.headline)
             Spacer()
             Label {
@@ -61,19 +74,18 @@ struct MenuBarPopover: View {
 
     private var speeds: some View {
         HStack(alignment: .top) {
-            SpeedReadout(direction: .download, bytesPerSecond: monitor.downloadRate, size: .medium)
+            readout(SpeedPanelItem(.download, bytesPerSecond: monitor.downloadRate))
             Spacer()
-            SpeedReadout(direction: .upload, bytesPerSecond: monitor.uploadRate, size: .medium)
+            readout(SpeedPanelItem(.upload, bytesPerSecond: monitor.uploadRate))
         }
     }
 
     private var sparkline: some View {
         // Redraws are driven by new samples; no separate timer is needed.
         let now = monitor.samples.last?.date ?? .now
-        let range = now.addingTimeInterval(-GraphTimeRange.minute.seconds)...now
-        return TrafficChart(samples: monitor.series(for: .minute, now: now, maxPoints: 60), domain: range, compact: true)
+        return TrafficChart(samples: monitor.series(for: .minute, now: now, maxPoints: 60), domain: GraphTimeRange.minute.domain(endingAt: now), compact: true)
             .frame(height: 44)
-        .accessibilityHidden(true)
+            .accessibilityHidden(true)
     }
 
     private var details: some View {
@@ -85,20 +97,73 @@ struct MenuBarPopover: View {
         }
     }
 
+    private var processorSection: some View {
+        let current = processor.current
+        let now = processor.samples.last?.date ?? .now
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                readout(.cpuTotal(current.total))
+                Spacer()
+                readout(SpeedPanelItem(.user, fraction: current.user))
+                Spacer()
+                readout(SpeedPanelItem(.system, fraction: current.system))
+            }
+            CPUChart(samples: processor.series(for: .minute, now: now, maxPoints: 60), domain: GraphTimeRange.minute.domain(endingAt: now), compact: true)
+            .frame(height: 36)
+            .accessibilityHidden(true)
+
+            topProcessRow
+        }
+    }
+
+    private var topProcessRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Top Process")
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            if let top = processor.topProcesses(1).first {
+                ProcessIcon(entry: top, size: 14)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                Text(top.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(Text(top.displayApplicationName))
+                Text(ProcessFormat.cpu(top))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
+            } else {
+                Text(processor.processesUpdated == nil ? "Measuring…" : "—")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .padding(.vertical, 3)
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MenuItemButton("Open Network Monitor") {
+            MenuItemButton("Open Taskmanager") {
                 openMainWindow()
+            }
+
+            MenuItemButton("Settings…", shortcut: ",") {
+                showSettings()
             }
 
             Divider()
                 .padding(.horizontal, 5)
                 .padding(.vertical, 5)
 
-            MenuItemButton("Quit Network Monitor", shortcut: "q") {
+            MenuItemButton("Quit Taskmanager", shortcut: "q") {
                 NSApp.terminate(nil)
             }
         }
+    }
+
+    private func readout(_ item: SpeedPanelItem) -> some View {
+        MetricReadout(item: item, size: .small, alignment: .trailing)
+            .fixedSize()
     }
 
     private var interfaceDescription: String {
@@ -117,6 +182,12 @@ struct MenuBarPopover: View {
         hostWindow?.close()
         NSApp.activate()
         openWindow(id: WindowID.main)
+    }
+
+    private func showSettings() {
+        hostWindow?.close()
+        AppEnvironment.activateAsRegularApp()
+        openWindow(id: WindowID.settings)
     }
 }
 

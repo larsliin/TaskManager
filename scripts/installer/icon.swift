@@ -1,4 +1,4 @@
-// Source of the Network Monitor app icon. Usage: swift icon.swift <output-1024.png>
+// Source of the Taskmanager app icon. Usage: swift icon.swift <output-1024.png>
 // Run make-app-icon.sh to regenerate every size in Sources/Assets.xcassets/AppIcon.appiconset.
 // All artwork is drawn by hand: SF Symbols must not be used in app icons.
 import AppKit

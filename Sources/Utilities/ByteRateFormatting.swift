@@ -102,3 +102,24 @@ extension TimeInterval {
         return formatter.string(from: seconds) ?? ""
     }
 }
+
+extension Double {
+    /// Locale-aware percentage of a fraction, e.g. 0.237 → "23.7 %" (or "23,7 %").
+    nonisolated func formattedPercent(fractionDigits: Int = 0) -> String {
+        let safe = isFinite ? Swift.max(self, 0) : 0
+        return safe.formatted(.percent.precision(.fractionLength(fractionDigits)))
+    }
+}
+
+/// Splits a utilization fraction into number and unit for large readouts (e.g. "23" + "%").
+nonisolated enum PercentParts {
+    static let unit = String(localized: "%", comment: "Percent sign shown after a large utilization value")
+    /// As wide as the widest value (with monospaced digits).
+    static var widestValue: String { 100.formatted(.number.grouping(.never)) }
+
+    static func parts(_ fraction: Double) -> RateFormatter.Parts {
+        let safe = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        let value = (safe * 100).rounded().formatted(.number.precision(.fractionLength(0)).grouping(.never))
+        return RateFormatter.Parts(value: value, unit: unit)
+    }
+}

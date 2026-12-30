@@ -36,8 +36,8 @@ final class ConnectionsModel {
         lastUpdated = .now
     }
 
-    /// Resolves a PID to an app name. The App Sandbox prevents querying arbitrary processes
-    /// (`proc_name` fails), so names are only available for regular apps known to `NSWorkspace`.
+    /// Resolves a PID to an app name. Names come only from apps known to `NSWorkspace`, never
+    /// guessed for other processes.
     private func processName(for pid: Int32) -> String? {
         guard pid > 0 else { return nil }
         if let cached = processNames[pid] { return cached }

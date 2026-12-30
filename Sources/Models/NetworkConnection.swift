@@ -45,7 +45,7 @@ nonisolated struct NetworkConnection: Sendable, Hashable, Identifiable {
     let tcpState: TCPState?
     /// Process that owns (or last used) the socket; 0 when unknown.
     let pid: Int32
-    /// Resolved process name; `nil` when the sandbox does not allow resolving it.
+    /// Name of the owning app; `nil` for processes that aren't apps (see `ConnectionsModel`).
     var processName: String?
 
     var stateName: String {

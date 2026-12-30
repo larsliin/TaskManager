@@ -28,19 +28,9 @@ struct ActivityView: View {
                 ])
 
                 DashboardSection("Throughput") {
-                    // Legend beside the picker when it fits, otherwise below it.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 20) {
-                            ChartLegend()
-                            rangePicker
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            rangePicker
-                            ChartLegend()
-                        }
-                    }
+                    ChartRangeControls<TrafficDirection>(range: $range)
                 } content: {
-                    TrafficChart(samples: series, domain: now.addingTimeInterval(-range.seconds)...now)
+                    TrafficChart(samples: series, domain: range.domain(endingAt: now))
                         .adaptiveChartHeight(min: 300, fraction: 0.45)
                     if range.seconds > now.timeIntervalSince(monitor.sessionStart) {
                         Text("History covers the current session, which began at \(monitor.sessionStart.formatted(date: .omitted, time: .shortened)).")
@@ -84,17 +74,6 @@ struct ActivityView: View {
             .pageContent()
         }
     }
-
-    private var rangePicker: some View {
-        Picker("Time Range", selection: $range) {
-            ForEach(GraphTimeRange.allCases) { range in
-                Text(range.localizedName).tag(range)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-    }
 }
 
 /// Averages and peaks over a graph time range, from the full-resolution history.
@@ -105,7 +84,7 @@ private struct RangeStatistics {
     var peakOut = 0.0
 
     init(monitor: NetworkMonitor, range: GraphTimeRange, now: Date) {
-        let start = now.addingTimeInterval(-range.seconds)
+        let start = range.domain(endingAt: now).lowerBound
         // Fine samples cover the last hour; minute averages cover the rest of the day.
         let fine = monitor.samples.filter { $0.date >= start }
         let coarse = range.seconds > NetworkMonitor.fineHistoryDuration
