@@ -129,7 +129,6 @@ struct MetricReadout: View {
     }
 
     @Environment(AppSettings.self) private var settings
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let formatter = settings.rateFormatter
@@ -156,17 +155,17 @@ struct MetricReadout: View {
                 }, valueFont: valueFont, unitFont: unitFont)
                 .hidden()
 
+                // Values change in place, without a digit-roll transition: the numeric-text
+                // transition blurs glyphs on the CPU and would run for every value every update,
+                // making Taskmanager itself one of the busiest processes.
                 valueLine(
-                    Text(parts.value)
-                        .contentTransition(reduceMotion ? .identity : .numericText(value: numericValue)),
+                    Text(parts.value),
                     unit: Text(parts.unit).foregroundStyle(.secondary),
                     valueFont: valueFont,
                     unitFont: unitFont
                 )
             }
             .lineLimit(1)
-            // A brief digit roll; off with Reduce Motion, where values simply change in place.
-            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: parts)
 
             if let detail = item.detail {
                 detail
@@ -187,14 +186,6 @@ struct MetricReadout: View {
         case .large: 34
         case .medium: 24
         case .small: 22
-        }
-    }
-
-    private var numericValue: Double {
-        switch item.value {
-        case .rate(let bytesPerSecond): bytesPerSecond
-        case .percent(let fraction): fraction
-        case .bytes(let bytes): Double(bytes)
         }
     }
 
